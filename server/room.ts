@@ -426,6 +426,32 @@ export class Room {
           this.pregenAIVoices(String(this.settings.enableAIVoices));
         }
       });
+      socket.on("JPD:updateTimeouts", (raw: unknown) => {
+        if (this.settings.host && clientId !== this.settings.host) {
+          return;
+        }
+        if (!raw || typeof raw !== "object") {
+          return;
+        }
+        const { answerTimeout, finalTimeout } = raw as {
+          answerTimeout?: number;
+          finalTimeout?: number;
+        };
+        let changed = false;
+        const parsedAnswer = Number(answerTimeout);
+        if (Number.isFinite(parsedAnswer) && parsedAnswer > 0) {
+          this.settings.answerTimeout = parsedAnswer * 1000;
+          changed = true;
+        }
+        const parsedFinal = Number(finalTimeout);
+        if (Number.isFinite(parsedFinal) && parsedFinal > 0) {
+          this.settings.finalTimeout = parsedFinal * 1000;
+          changed = true;
+        }
+        if (changed) {
+          this.sendState();
+        }
+      });
       socket.on("CMD:chat", (raw: unknown) => {
         const data = String(raw);
         if (data && data.length > 5000) {
@@ -536,6 +562,8 @@ export class Room {
     this.jpd.public.serverTime = Date.now();
     // Copy values over from settings before each send
     this.jpd.public.host = this.settings.host;
+    this.jpd.public.answerTimeout = this.settings.answerTimeout;
+    this.jpd.public.finalTimeout = this.settings.finalTimeout;
     this.jpd.public.enableAIJudge = this.settings.enableAIJudge;
     this.jpd.public.enableAIVoices = this.settings.enableAIVoices;
     this.io.of(this.roomId).emit("JPD:state", this.jpd.public);

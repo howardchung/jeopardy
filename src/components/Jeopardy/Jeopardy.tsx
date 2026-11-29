@@ -553,6 +553,11 @@ export class Jeopardy extends React.Component<{
     );
     // update state
     this.setState({ settings });
+    // apply timeout updates to the active room immediately
+    this.socket?.emit("JPD:updateTimeouts", {
+      answerTimeout: settings.answerTimeout,
+      finalTimeout: settings.finalTimeout,
+    });
   };
 
   render() {
@@ -705,6 +710,7 @@ export class Jeopardy extends React.Component<{
             onClose={() => this.setState({ showSettingsModal: false })}
             onSubmit={this.saveSettings}
             settings={this.state.settings}
+            game={game}
           />
         )}
         {this.state.overlayMsg && <ErrorModal error={this.state.overlayMsg} />}
@@ -1314,16 +1320,27 @@ const SettingsModal = ({
   onClose,
   onSubmit,
   settings,
+  game,
 }: {
   onClose: () => void;
   onSubmit: (settings: GameSettings) => void;
   settings: GameSettings;
+  game?: PublicGameState;
 }) => {
+  const isGameActive = Boolean(
+    game && game.round !== "start" && game.round !== "end",
+  );
   const [answerTimeout, setAnswerTimeout] = useState<
     number | string | undefined
-  >(settings.answerTimeout || 20);
+  >(
+    isGameActive && game?.answerTimeout
+      ? game.answerTimeout / 1000
+      : settings.answerTimeout || 20,
+  );
   const [finalTimeout, setFinalTimeout] = useState<number | string | undefined>(
-    settings.finalTimeout || 30,
+    isGameActive && game?.finalTimeout
+      ? game.finalTimeout / 1000
+      : settings.finalTimeout || 30,
   );
   const [makeMeHost, setMakeMeHost] = useState<boolean | undefined>(
     settings.makeMeHost,
@@ -1333,7 +1350,11 @@ const SettingsModal = ({
   >(settings.allowMultipleCorrect);
   return (
     <Modal opened onClose={onClose} title="Settings">
-      <h4>Settings will be applied to any new games you create.</h4>
+      <h4>
+        Timeout changes apply immediately to the current game (starting next
+        question/wager) and any new games you create. Other settings apply to
+        new games.
+      </h4>
       <div style={{ gap: "4px", display: "flex", flexDirection: "column" }}>
         <Switch
           checked={makeMeHost}

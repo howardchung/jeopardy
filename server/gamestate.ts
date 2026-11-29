@@ -76,6 +76,8 @@ export const getGameState = (
       picker: undefined as string | undefined, // If null let anyone pick, otherwise last correct answer
       // below is populated in emitstate from settings
       host: undefined as string | undefined,
+      answerTimeout: 20000,
+      finalTimeout: 30000,
       enableAIJudge: false,
       enableAIVoices: false as boolean | string | undefined,
       aiVoiceProgress: undefined as
