@@ -1,5 +1,6 @@
 import http from "node:http";
 import https from "node:https";
+import config from "./config.ts";
 import { cyrb53 } from "./hash.ts";
 
 const MAX_CONCURRENT_RVC_REQUESTS = 8;
@@ -55,7 +56,6 @@ export function normalizeClueText(text: string): string {
 }
 
 function requestRvcSynthesize(
-  rvcHost: string,
   text: string,
   hash: string,
   priority: boolean,
@@ -67,7 +67,7 @@ function requestRvcSynthesize(
       return;
     }
 
-    const baseUrl = rvcHost.replace(/\/+$/, "");
+    const baseUrl = config.RVC_SERVICE_URL.replace(/\/+$/, "");
     const targetUrl = new URL(`${baseUrl}/synthesize`);
     const isHttps = targetUrl.protocol === "https:";
     const payload = Buffer.from(
@@ -147,13 +147,12 @@ function requestRvcSynthesize(
 
 // Given input text, triggers synthesis on the Python RVC server and returns the remote MP3 URL
 export async function genAITextToSpeech(
-  rvcHost: string,
   text: string,
   priority = false,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (
-    !rvcHost ||
+    !config.RVC_SERVICE_URL ||
     !text ||
     text.length > 10000 ||
     text.startsWith("!") ||
@@ -164,7 +163,7 @@ export async function genAITextToSpeech(
   const hash = cyrb53(text).toString();
   await acquireSlot(signal);
   try {
-    return await requestRvcSynthesize(rvcHost, text, hash, priority, signal);
+    return await requestRvcSynthesize(text, hash, priority, signal);
   } finally {
     releaseSlot();
   }

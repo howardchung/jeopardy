@@ -26,7 +26,7 @@ export class Room {
     host: undefined as string | undefined,
     allowMultipleCorrect: false,
     enableAIJudge: false,
-    enableAIVoices: false as boolean | string | undefined,
+    enableAIVoices: false,
   };
 
   // Unserialized state
@@ -409,13 +409,7 @@ export class Room {
         // That way we can decide to use AI judge after the first answer has already been revealed
       });
       socket.on("JPD:enableAiVoices", (raw: unknown) => {
-        const rvcHost =
-          typeof raw === "string" && raw
-            ? raw
-            : raw
-              ? config.RVC_SERVICE_URL
-              : undefined;
-        this.settings.enableAIVoices = rvcHost;
+        this.settings.enableAIVoices = Boolean(raw);
         if (!this.settings.enableAIVoices) {
           this.pregenRunId += 1;
           this.pregenAbortController?.abort();
@@ -423,7 +417,7 @@ export class Room {
         }
         this.sendState();
         if (this.settings.enableAIVoices) {
-          this.pregenAIVoices(String(this.settings.enableAIVoices));
+          this.pregenAIVoices();
         }
       });
       socket.on("JPD:updateTimeouts", (raw: unknown) => {
@@ -464,8 +458,7 @@ export class Room {
           return;
         }
         if (data.startsWith("/aivoices")) {
-          const rvcServer = config.RVC_SERVICE_URL;
-          this.pregenAIVoices(rvcServer);
+          this.pregenAIVoices();
         }
         const sender = this.roster.find((p) => p.id === clientId);
         const chatMsg = { id: clientId, name: sender?.name, msg: data };
@@ -532,7 +525,11 @@ export class Room {
       }
     }
     if (roomObj.settings) {
-      this.settings = roomObj.settings;
+      this.settings = {
+        ...this.settings,
+        ...roomObj.settings,
+        enableAIVoices: Boolean(roomObj.settings.enableAIVoices),
+      };
     }
   };
 
@@ -565,7 +562,9 @@ export class Room {
     this.jpd.public.answerTimeout = this.settings.answerTimeout;
     this.jpd.public.finalTimeout = this.settings.finalTimeout;
     this.jpd.public.enableAIJudge = this.settings.enableAIJudge;
-    this.jpd.public.enableAIVoices = this.settings.enableAIVoices;
+    this.jpd.public.enableAIVoices = this.settings.enableAIVoices
+      ? config.RVC_SERVICE_URL || false
+      : false;
     this.io.of(this.roomId).emit("JPD:state", this.jpd.public);
     this.saveRoom();
   };
@@ -722,11 +721,7 @@ export class Room {
       }
       this.nextRound();
       if (this.settings.enableAIVoices) {
-        this.pregenAIVoices(
-          typeof this.settings.enableAIVoices === "string"
-            ? this.settings.enableAIVoices
-            : config.RVC_SERVICE_URL,
-        );
+        this.pregenAIVoices();
       }
     }
   };
@@ -1209,10 +1204,10 @@ export class Room {
     this.sendState();
   };
 
-  pregenAIVoices = async (rvcHost: string = config.RVC_SERVICE_URL) => {
+  pregenAIVoices = async () => {
     const runId = ++this.pregenRunId;
     // Indicate we should use AI voices for this game
-    this.settings.enableAIVoices = rvcHost;
+    this.settings.enableAIVoices = true;
     // Order strings so current round categories and clues are generated first
     const strings = new Set(
       [
@@ -1255,7 +1250,6 @@ export class Room {
         let url: string | undefined;
         try {
           url = await genAITextToSpeech(
-            rvcHost,
             text,
             false,
             abortController.signal,
