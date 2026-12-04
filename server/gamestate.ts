@@ -34,6 +34,7 @@ function getEmptyStats() {
     firstBuzz: {} as Record<string, number>,
     reactionTimes: {} as Record<string, number[]>,
     dailyDoubles: {} as Record<string, number>,
+    coryat: {} as Record<string, number>,
   };
 }
 

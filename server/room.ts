@@ -1036,6 +1036,11 @@ export class Room {
     if (correct === true) {
       if (this.jpd.stats) {
         this.jpd.stats.correct[id] = (this.jpd.stats.correct[id] ?? 0) + 1;
+        if (this.jpd.public.round !== "final") {
+          this.jpd.stats.coryat ??= {};
+          this.jpd.stats.coryat[id] =
+            (this.jpd.stats.coryat[id] ?? 0) + this.jpd.public.currentValue;
+        }
       }
       this.jpd.public.scores[id] += delta;
       if (!this.settings.allowMultipleCorrect) {
@@ -1047,6 +1052,14 @@ export class Room {
     if (correct === false) {
       if (this.jpd.stats) {
         this.jpd.stats.incorrect[id] = (this.jpd.stats.incorrect[id] ?? 0) + 1;
+        if (
+          this.jpd.public.round !== "final" &&
+          !this.jpd.public.currentDailyDouble
+        ) {
+          this.jpd.stats.coryat ??= {};
+          this.jpd.stats.coryat[id] =
+            (this.jpd.stats.coryat[id] ?? 0) - this.jpd.public.currentValue;
+        }
       }
       this.jpd.public.scores[id] -= delta;
     }

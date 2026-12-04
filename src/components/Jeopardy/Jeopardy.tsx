@@ -1124,41 +1124,94 @@ export class Jeopardy extends React.Component<{
                         <tr>
                           <th>Name</th>
                           <th>Score</th>
+                          <th title="Score excluding wagers (regular clues normal, Daily Doubles face value with no penalty for misses, Final Jeopardy excluded)">
+                            Coryat
+                          </th>
                           <th>Qs</th>
                           <th>Answered</th>
+                          <th title="Percentage of clues answered">
+                            Attempt %
+                          </th>
                           <th>Correct</th>
                           <th>Incorrect</th>
+                          <th title="Buzzed and submitted an answer, but skipped because an earlier buzzer was correct">
+                            Unjudged
+                          </th>
+                          <th title="Correct / (Correct + Incorrect)">
+                            Accuracy
+                          </th>
                           <th>First Buzzes</th>
+                          <th title="First Buzzes / Total Buzzes">
+                            1st Buzz %
+                          </th>
                           <th>Avg. Reaction</th>
+                          <th>Median Reaction</th>
+                          <th>Fastest Buzz</th>
                           <th>Daily Doubles</th>
                         </tr>
                       </thead>
                       <tbody>
                         {participants.map((p) => {
+                          const stats = this.state.game?.stats;
+                          const questions = stats?.questions ?? 0;
+                          const answered = stats?.answered?.[p.id] ?? 0;
+                          const correct = stats?.correct?.[p.id] ?? 0;
+                          const incorrect = stats?.incorrect?.[p.id] ?? 0;
+                          const judged = correct + incorrect;
+                          const unjudged = Math.max(0, answered - judged);
+                          const accuracy =
+                            judged > 0
+                              ? `${Math.round((correct / judged) * 100)}%`
+                              : "—";
+                          const attemptRate =
+                            questions > 0
+                              ? `${Math.round((answered / questions) * 100)}%`
+                              : "—";
+                          const firstBuzz = stats?.firstBuzz?.[p.id] ?? 0;
+                          const reactionTimes =
+                            stats?.reactionTimes?.[p.id] ?? [];
+                          const firstBuzzRate =
+                            reactionTimes.length > 0
+                              ? `${Math.round((firstBuzz / reactionTimes.length) * 100)}%`
+                              : "—";
+                          const avgReaction =
+                            reactionTimes.length > 0
+                              ? `${Math.round(reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length)}ms`
+                              : "—";
+                          const fastestReaction =
+                            reactionTimes.length > 0
+                              ? `${Math.round(Math.min(...reactionTimes))}ms`
+                              : "—";
+                          let medianReaction = "—";
+                          if (reactionTimes.length > 0) {
+                            const sorted = [...reactionTimes].sort(
+                              (a, b) => a - b,
+                            );
+                            const mid = Math.floor(sorted.length / 2);
+                            const med =
+                              sorted.length % 2 === 1
+                                ? sorted[mid]
+                                : (sorted[mid - 1] + sorted[mid]) / 2;
+                            medianReaction = `${Math.round(med)}ms`;
+                          }
                           return (
                             <tr key={p.id}>
                               <td>{p.name}</td>
                               <td>{this.state.game?.scores[p.id] ?? 0}</td>
-                              <td>{this.state.game?.stats?.questions}</td>
-                              <td>
-                                {this.state.game?.stats?.answered?.[p.id] ?? 0}
-                              </td>
-                              <td>
-                                {this.state.game?.stats?.correct?.[p.id] ?? 0}
-                              </td>
-                              <td>
-                                {this.state.game?.stats?.incorrect?.[p.id] ?? 0}
-                              </td>
-                              <td>
-                                {this.state.game?.stats?.firstBuzz?.[p.id] ?? 0}
-                              </td>
-                              <td>
-                                {`${((this.state.game?.stats?.reactionTimes?.[p.id]?.reduce((a, b) => a + b, 0) ?? 0) / (this.state.game?.stats?.reactionTimes?.[p.id]?.length ?? 0))?.toFixed(0)}ms`}
-                              </td>
-                              <td>
-                                {this.state.game?.stats?.dailyDoubles?.[p.id] ??
-                                  0}
-                              </td>
+                              <td>{stats?.coryat?.[p.id] ?? 0}</td>
+                              <td>{questions}</td>
+                              <td>{answered}</td>
+                              <td>{attemptRate}</td>
+                              <td>{correct}</td>
+                              <td>{incorrect}</td>
+                              <td>{unjudged}</td>
+                              <td>{accuracy}</td>
+                              <td>{firstBuzz}</td>
+                              <td>{firstBuzzRate}</td>
+                              <td>{avgReaction}</td>
+                              <td>{medianReaction}</td>
+                              <td>{fastestReaction}</td>
+                              <td>{stats?.dailyDoubles?.[p.id] ?? 0}</td>
                             </tr>
                           );
                         })}
