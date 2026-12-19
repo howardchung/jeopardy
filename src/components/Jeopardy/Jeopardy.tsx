@@ -567,99 +567,6 @@ export class Jeopardy extends React.Component<{
     const participants = this.props.participants;
     const isSpectator = participants.find((p) => p.id === clientId)?.spectator;
     const canJudge = !isSpectator && (!game?.host || clientId === game?.host);
-    const JudgeButtons = ({ id }: { id: string }) => {
-      return game && id === game.currentJudgeAnswer && canJudge ? (
-        <div className="judgeButtons">
-          <button
-            type="button"
-            className="ui-action-icon ui-action-icon-green"
-            onClick={() => this.judgeAnswer(id, true)}
-            title="Correct"
-          >
-            <IconCheck name="check" />
-          </button>
-          <button
-            type="button"
-            className="ui-action-icon ui-action-icon-red"
-            onClick={() => this.judgeAnswer(id, false)}
-            title="Incorrect"
-          >
-            <IconX name="close" />
-          </button>
-          <button
-            type="button"
-            className="ui-action-icon ui-action-icon-grey"
-            onClick={() => this.judgeAnswer(id, null)}
-            title="Skip"
-          >
-            <IconPlayerTrackNextFilled name="angle double right" />
-          </button>
-        </div>
-      ) : null;
-    };
-
-    const BulkJudgeModal = ({
-      onClose,
-      game,
-      participants,
-      getBuzzOffset,
-    }: {
-      onClose: () => void;
-      game: PublicGameState | undefined;
-      participants: User[];
-      getBuzzOffset: (id: string) => number;
-    }) => {
-      return (
-        <Modal size="xl" opened onClose={onClose} title={game?.currentAnswer}>
-          <table className="ui-table">
-            <thead>
-              <tr>
-                <th>Player</th>
-                <th>Score</th>
-                <th>Wager</th>
-                <th>Time</th>
-                <th>Decision</th>
-                <th>Answer</th>
-              </tr>
-            </thead>
-            <tbody>
-              {game?.judgeArr.map((clientId) => {
-                return (
-                  <tr key={clientId}>
-                    <td>
-                      {participants.find((p) => p.id === clientId)?.name ??
-                        clientId}
-                    </td>
-                    <td>{game.scores[clientId]}</td>
-                    <td>{game.wagers[clientId] ?? game.currentValue}</td>
-                    <td>
-                      {getBuzzOffset(clientId) && getBuzzOffset(clientId) > 0
-                        ? `+${(getBuzzOffset(clientId) / 1000).toFixed(3)}`
-                        : ""}
-                    </td>
-                    <td>
-                      <div
-                        style={{
-                          position: "relative",
-                          minHeight: "28px",
-                          minWidth: "100px",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                        }}
-                      >
-                        <JudgeButtons id={clientId} />
-                      </div>
-                    </td>
-                    <td>{game.answers[clientId]}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Modal>
-      );
-    };
     return (
       <>
         {this.state.showCustomModal && (
@@ -703,6 +610,8 @@ export class Jeopardy extends React.Component<{
             participants={participants}
             onClose={() => this.setState({ showJudgingModal: false })}
             getBuzzOffset={this.getBuzzOffset}
+            canJudge={canJudge}
+            onJudge={this.judgeAnswer}
           />
         )}
         {this.state.showSettingsModal && (
@@ -1262,7 +1171,12 @@ export class Jeopardy extends React.Component<{
                         {p.spectator ? <IconEye title="Spectator" /> : null}
                       </div>
                     )}
-                    <JudgeButtons id={p.id} />
+                    <JudgeButtons
+                      id={p.id}
+                      game={game}
+                      canJudge={canJudge}
+                      onJudge={this.judgeAnswer}
+                    />
                   </div>
                   <div
                     className={`points ${
@@ -1368,6 +1282,119 @@ function getWagerBounds(round: string, score: number) {
   }
   return { minWager, maxWager };
 }
+
+const JudgeButtons = ({
+  id,
+  game,
+  canJudge,
+  onJudge,
+}: {
+  id: string;
+  game: PublicGameState | undefined;
+  canJudge: boolean;
+  onJudge: (id: string, correct: boolean | null) => void;
+}) => {
+  return game && id === game.currentJudgeAnswer && canJudge ? (
+    <div className="judgeButtons">
+      <button
+        type="button"
+        className="ui-action-icon ui-action-icon-green"
+        onClick={() => onJudge(id, true)}
+        title="Correct"
+      >
+        <IconCheck name="check" />
+      </button>
+      <button
+        type="button"
+        className="ui-action-icon ui-action-icon-red"
+        onClick={() => onJudge(id, false)}
+        title="Incorrect"
+      >
+        <IconX name="close" />
+      </button>
+      <button
+        type="button"
+        className="ui-action-icon ui-action-icon-grey"
+        onClick={() => onJudge(id, null)}
+        title="Skip"
+      >
+        <IconPlayerTrackNextFilled name="angle double right" />
+      </button>
+    </div>
+  ) : null;
+};
+
+const BulkJudgeModal = ({
+  onClose,
+  game,
+  participants,
+  getBuzzOffset,
+  canJudge,
+  onJudge,
+}: {
+  onClose: () => void;
+  game: PublicGameState | undefined;
+  participants: User[];
+  getBuzzOffset: (id: string) => number;
+  canJudge: boolean;
+  onJudge: (id: string, correct: boolean | null) => void;
+}) => {
+  return (
+    <Modal size="xl" opened onClose={onClose} title={game?.currentAnswer}>
+      <table className="ui-table">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Score</th>
+            <th>Wager</th>
+            <th>Time</th>
+            <th>Decision</th>
+            <th>Answer</th>
+          </tr>
+        </thead>
+        <tbody>
+          {game?.judgeArr.map((clientId) => {
+            return (
+              <tr key={clientId}>
+                <td>
+                  {participants.find((p) => p.id === clientId)?.name ??
+                    clientId}
+                </td>
+                <td>{game.scores[clientId]}</td>
+                <td>{game.wagers[clientId] ?? game.currentValue}</td>
+                <td>
+                  {getBuzzOffset(clientId) && getBuzzOffset(clientId) > 0
+                    ? `+${(getBuzzOffset(clientId) / 1000).toFixed(3)}`
+                    : ""}
+                </td>
+                <td>
+                  <div
+                    style={{
+                      position: "relative",
+                      minHeight: "28px",
+                      minWidth: "100px",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                    }}
+                  >
+                    <JudgeButtons
+                      id={clientId}
+                      game={game}
+                      canJudge={canJudge}
+                      onJudge={onJudge}
+                    />
+                  </div>
+                </td>
+                <td>{game.answers[clientId]}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Modal>
+  );
+};
 
 const SettingsModal = ({
   onClose,
