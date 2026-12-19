@@ -44,6 +44,7 @@ export class Room {
   private questionAnswerTimeout: NodeJS.Timeout =
     undefined as unknown as NodeJS.Timeout;
   private wagerTimeout: NodeJS.Timeout = undefined as unknown as NodeJS.Timeout;
+  private sendStateTimeout: NodeJS.Timeout | undefined;
   public cleanupInterval: NodeJS.Timeout =
     undefined as unknown as NodeJS.Timeout;
   public lastUpdateTime: Date = new Date();
@@ -132,7 +133,7 @@ export class Room {
         return;
       }
       socket.clientId = clientId;
-      this.sendState();
+      socket.emit("JPD:state", this.preparePublicState());
       this.sendRoster();
       socket.emit("chatinit", this.chat);
 
@@ -256,13 +257,16 @@ export class Room {
           this.jpd.stats.firstBuzz[clientId] =
             (this.jpd.stats.firstBuzz[clientId] ?? 0) + 1;
         }
-        this.jpd.public.buzzes[clientId] = Date.now();
+        const buzzTS = Date.now();
+        this.jpd.public.buzzes[clientId] = buzzTS;
         if (this.jpd.stats) {
-          const reactionTime =
-            this.jpd.public.buzzes[clientId] - this.jpd.public.buzzUnlockTS;
-          this.jpd.stats.reactionTimes[clientId] = [...(this.jpd.stats.reactionTimes[clientId] ?? []), reactionTime];
+          const reactionTime = buzzTS - this.jpd.public.buzzUnlockTS;
+          this.jpd.stats.reactionTimes[clientId] = [
+            ...(this.jpd.stats.reactionTimes[clientId] ?? []),
+            reactionTime,
+          ];
         }
-        this.sendState();
+        this.sendStateBatched();
       });
       socket.on("JPD:answer", (raw1: unknown, raw2: unknown) => {
         const question = String(raw1);
@@ -300,7 +304,6 @@ export class Room {
           this.jpd.answers[clientId] = answer;
         }
         this.jpd.public.submitted[clientId] = true;
-        this.sendState();
         if (
           // In final, we always wait the full designated time
           this.jpd.public.round !== "final" &&
@@ -310,6 +313,8 @@ export class Room {
           )
         ) {
           this.revealAnswer();
+        } else {
+          this.sendStateBatched();
         }
       });
 
@@ -555,7 +560,7 @@ export class Room {
     this.saveRoom();
   };
 
-  sendState = () => {
+  preparePublicState = () => {
     this.jpd.public.serverTime = Date.now();
     // Copy values over from settings before each send
     this.jpd.public.host = this.settings.host;
@@ -565,8 +570,26 @@ export class Room {
     this.jpd.public.enableAIVoices = this.settings.enableAIVoices
       ? config.RVC_SERVICE_URL || false
       : false;
-    this.io.of(this.roomId).emit("JPD:state", this.jpd.public);
+    return this.jpd.public;
+  };
+
+  sendState = () => {
+    if (this.sendStateTimeout) {
+      clearTimeout(this.sendStateTimeout);
+      this.sendStateTimeout = undefined;
+    }
+    this.io.of(this.roomId).emit("JPD:state", this.preparePublicState());
     this.saveRoom();
+  };
+
+  sendStateBatched = (delayMs = 100) => {
+    if (this.sendStateTimeout) {
+      return;
+    }
+    this.sendStateTimeout = setTimeout(() => {
+      this.sendStateTimeout = undefined;
+      this.sendState();
+    }, delayMs);
   };
 
   sendRoster = () => {
@@ -1139,7 +1162,7 @@ export class Room {
         // if final, reveal clue if all players made wager
         this.revealQuestion();
       } else {
-        this.sendState();
+        this.sendStateBatched();
       }
     }
   };
