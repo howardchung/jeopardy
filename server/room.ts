@@ -64,14 +64,19 @@ export class Room {
     this.cleanupInterval = setInterval(
       () => {
         // Remove players that have been disconnected for a long time
-        // NOTE: If we're waiting to judge this player's answer, removing them will block the game from continuing
-        // Waiting for wager is OK because we automatically move on after timeout
+        // NOTE: Keep anyone who is part of the active question (buzzed, answered, Daily Double)
+        // or the undo snapshot, since removing them from the roster hides their scoreboard judge buttons
+        // and blocks judging from continuing.
         const beforeLength = this.roster.length;
         const now = Date.now();
         this.roster = this.roster.filter(
           (p) =>
             p.connected ||
             p.id in this.jpd.public.answers ||
+            p.id in this.jpd.public.buzzes ||
+            p.id in this.jpd.answers ||
+            p.id === this.jpd.public.dailyDoublePlayer ||
+            Boolean(this.jpdSnapshot && p.id in this.jpdSnapshot.public.answers) ||
             now - p.disconnectTime < 15 * 60 * 1000,
         );
         const afterLength = this.roster.length;
@@ -522,10 +527,14 @@ export class Room {
       this.creationTime = new Date(roomObj.creationTime);
     }
     if (roomObj.roster) {
-      // Reset connected state to false, reconnects will update it again
+      // Reset connected state to false, reconnects will update it again.
+      // Give previously-connected players (disconnectTime === 0) a fresh disconnect timestamp
+      // so they aren't immediately pruned on the next cleanup tick.
+      const now = Date.now();
       this.roster = roomObj.roster.map((p: User) => ({
         ...p,
         connected: false,
+        disconnectTime: p.disconnectTime || now,
       }));
     }
     if (roomObj.jpd && roomObj.jpd.public) {
