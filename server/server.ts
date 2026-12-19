@@ -52,6 +52,7 @@ app.get("/stats", async (c) => {
     const newGamesLastDay = await getRedisCountDay("newGames");
     const customGamesLastDay = await getRedisCountDay("customGames");
     const humanJudgeLastDay = await getRedisCountDay("humanJudge");
+    const bulkJudgeLastDay = await getRedisCountDay("bulkJudge");
     const aiJudgeLastDay = await getRedisCountDay("aiJudge");
     const aiShortcutLastDay = await getRedisCountDay("aiShortcut");
     const aiChatGptLastDay = await getRedisCountDay("aiChatGpt");
@@ -74,6 +75,7 @@ app.get("/stats", async (c) => {
       newGamesLastDay,
       customGamesLastDay,
       humanJudgeLastDay,
+      bulkJudgeLastDay,
       aiJudgeLastDay,
       aiShortcutLastDay,
       aiChatGptLastDay,

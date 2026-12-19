@@ -179,8 +179,9 @@ export class Room {
           // Not the host
           return;
         }
-        if (this.isSpectator(clientId)) {
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
           // Don't allow spectators to pick (avoid them getting daily doubles)
+          // Allow designated host to pick even while spectating
           return;
         }
         if (
@@ -374,17 +375,34 @@ export class Room {
           // Not the host
           return;
         }
-        if (this.isSpectator(clientId)) {
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
           return;
         }
         this.doHumanJudge(clientId, raw);
+      });
+      socket.on("JPD:judgeBulk", (raw: unknown, ack?: unknown) => {
+        const reply =
+          typeof ack === "function"
+            ? (ack as (res: BulkJudgeResult) => void)
+            : undefined;
+        if (this.settings.host && clientId !== this.settings.host) {
+          // Not the host
+          reply?.({ ok: false, reason: "unauthorized" });
+          return;
+        }
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
+          reply?.({ ok: false, reason: "unauthorized" });
+          return;
+        }
+        const res = this.doBulkJudge(clientId, raw);
+        reply?.(res);
       });
       socket.on("JPD:undo", () => {
         if (this.settings.host && clientId !== this.settings.host) {
           // Not the host
           return;
         }
-        if (this.isSpectator(clientId)) {
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
           return;
         }
         // Reset the game state to the last snapshot
@@ -549,7 +567,7 @@ export class Room {
     redisCount("saves");
   };
 
-  addChatMessage = (chatMsg: any) => {
+  addChatMessage = (chatMsg: any, skipSave = false) => {
     const chatWithTime: ChatMessage = {
       ...chatMsg,
       timestamp: new Date().toISOString(),
@@ -557,13 +575,16 @@ export class Room {
     this.chat.push(chatWithTime);
     this.chat = this.chat.splice(-150);
     this.io.of(this.roomId).emit("REC:chat", chatWithTime);
-    this.saveRoom();
+    if (!skipSave) {
+      this.saveRoom();
+    }
   };
 
   preparePublicState = () => {
     this.jpd.public.serverTime = Date.now();
     // Copy values over from settings before each send
     this.jpd.public.host = this.settings.host;
+    this.jpd.public.allowMultipleCorrect = this.settings.allowMultipleCorrect;
     this.jpd.public.answerTimeout = this.settings.answerTimeout;
     this.jpd.public.finalTimeout = this.settings.finalTimeout;
     this.jpd.public.enableAIJudge = this.settings.enableAIJudge;
@@ -915,6 +936,14 @@ export class Room {
         return this.jpd.public.buzzes[a] - this.jpd.public.buzzes[b];
       },
     );
+    // Snapshot player names so disconnected/pruned players remain identifiable during judging
+    this.jpd.public.playerNames = {};
+    this.jpd.public.judgeArr.forEach((id) => {
+      const name = this.roster.find((p) => p.id === id)?.name;
+      if (name) {
+        this.jpd.public.playerNames[id] = name;
+      }
+    });
     this.jpdSnapshot = JSON.parse(JSON.stringify(this.jpd));
     this.advanceJudging(false);
     this.sendState();
@@ -1008,7 +1037,170 @@ export class Room {
       correct: boolean | null;
     };
     redisCount("humanJudge");
-    const success = this.judgeAnswer(judgeId, data);
+    this.judgeAnswer(judgeId, data);
+  };
+
+  doBulkJudge = (judgeId: string, raw: unknown): BulkJudgeResult => {
+    if (raw == null || typeof raw !== "object") {
+      return { ok: false, reason: "invalid_payload" };
+    }
+    const { currentQ, decisions } = raw as {
+      currentQ?: unknown;
+      decisions?: unknown;
+    };
+    if (
+      typeof currentQ !== "string" ||
+      decisions == null ||
+      typeof decisions !== "object" ||
+      Array.isArray(decisions)
+    ) {
+      return { ok: false, reason: "invalid_payload" };
+    }
+    return this.judgeBulk(
+      judgeId,
+      currentQ,
+      decisions as Record<string, boolean | null>,
+    );
+  };
+
+  private applySingleJudgeDecision = (
+    judgeId: string | undefined,
+    id: string,
+    correct: boolean | null,
+    confidence?: number,
+    skipSave = false,
+  ) => {
+    this.jpd.public.judges[id] = correct;
+    console.log("[JUDGE]", id, correct);
+    if (!this.jpd.public.scores[id]) {
+      this.jpd.public.scores[id] = 0;
+    }
+    const delta = this.jpd.public.wagers[id] || this.jpd.public.currentValue;
+    if (correct === true) {
+      if (this.jpd.stats) {
+        this.jpd.stats.correct[id] = (this.jpd.stats.correct[id] ?? 0) + 1;
+        if (this.jpd.public.round !== "final") {
+          this.jpd.stats.coryat ??= {};
+          this.jpd.stats.coryat[id] =
+            (this.jpd.stats.coryat[id] ?? 0) + this.jpd.public.currentValue;
+        }
+      }
+      this.jpd.public.scores[id] += delta;
+      if (!this.settings.allowMultipleCorrect) {
+        // Correct answer is next picker
+        this.jpd.public.picker = id;
+        this.jpd.lastCorrectPlayer = id;
+      }
+    }
+    if (correct === false) {
+      if (this.jpd.stats) {
+        this.jpd.stats.incorrect[id] = (this.jpd.stats.incorrect[id] ?? 0) + 1;
+        if (
+          this.jpd.public.round !== "final" &&
+          !this.jpd.public.currentDailyDouble
+        ) {
+          this.jpd.stats.coryat ??= {};
+          this.jpd.stats.coryat[id] =
+            (this.jpd.stats.coryat[id] ?? 0) - this.jpd.public.currentValue;
+        }
+      }
+      this.jpd.public.scores[id] -= delta;
+    }
+    // If null/undefined, don't change scores
+    if (correct != null) {
+      const judgeName = this.roster.find((p) => p.id === judgeId)?.name;
+      const targetName =
+        this.roster.find((p) => p.id === id)?.name ??
+        this.jpd.public.playerNames?.[id] ??
+        id;
+      const msg = {
+        id: judgeId ?? "",
+        // name of judge
+        name: judgeName ?? "System",
+        bot: !Boolean(judgeName),
+        cmd: "judge",
+        msg: JSON.stringify({
+          id: id,
+          // name of person being judged
+          name: targetName,
+          answer: this.jpd.public.answers[id],
+          correct,
+          delta: correct ? delta : -delta,
+          confidence,
+        }),
+      };
+      this.addChatMessage(msg, skipSave);
+      if (!judgeId) {
+        this.aiJudged = true;
+      }
+    }
+  };
+
+  judgeBulk = (
+    judgeId: string,
+    currentQ: string,
+    decisions: Record<string, boolean | null>,
+  ): BulkJudgeResult => {
+    if (this.settings.host && judgeId !== this.settings.host) {
+      return { ok: false, reason: "unauthorized" };
+    }
+    if (currentQ !== this.jpd.public.currentQ) {
+      return { ok: false, reason: "stale_question" };
+    }
+    if (this.jpd.public.currentJudgeAnswer === undefined) {
+      return { ok: false, reason: "not_judging" };
+    }
+
+    const allowMultipleCorrect =
+      this.jpd.public.round === "final" || this.settings.allowMultipleCorrect;
+    const startIndex = this.jpd.public.currentJudgeAnswerIndex ?? 0;
+    const judgeArr = this.jpd.public.judgeArr ?? [];
+    const toApply: { id: string; correct: boolean | null }[] = [];
+    const missingIds: string[] = [];
+
+    for (let i = startIndex; i < judgeArr.length; i++) {
+      const id = judgeArr[i];
+      if (id in this.jpd.public.judges) {
+        continue;
+      }
+      if (!Object.prototype.hasOwnProperty.call(decisions, id)) {
+        missingIds.push(id);
+        continue;
+      }
+      const val = decisions[id];
+      if (val !== true && val !== false && val !== null) {
+        missingIds.push(id);
+        continue;
+      }
+      toApply.push({ id, correct: val });
+      if (!allowMultipleCorrect && val === true) {
+        // In standard mode, stop at the earliest correct buzzer; later buzzers are skipped
+        break;
+      }
+    }
+
+    if (missingIds.length > 0) {
+      return { ok: false, reason: "incomplete", missingIds };
+    }
+
+    redisCount("bulkJudge");
+    redisCount("humanJudge");
+
+    for (const item of toApply) {
+      this.applySingleJudgeDecision(
+        judgeId,
+        item.id,
+        item.correct,
+        undefined,
+        true,
+      );
+    }
+
+    this.jpd.public.currentJudgeAnswerIndex = judgeArr.length;
+    this.jpd.public.currentJudgeAnswer = undefined;
+    this.jpd.public.canNextQ = true;
+    this.nextQuestion();
+    return { ok: true, appliedCount: toApply.length };
   };
 
   judgeAnswer = (
@@ -1050,67 +1242,7 @@ export class Room {
       // Not the host
       return false;
     }
-    this.jpd.public.judges[id] = correct;
-    console.log("[JUDGE]", id, correct);
-    if (!this.jpd.public.scores[id]) {
-      this.jpd.public.scores[id] = 0;
-    }
-    const delta = this.jpd.public.wagers[id] || this.jpd.public.currentValue;
-    if (correct === true) {
-      if (this.jpd.stats) {
-        this.jpd.stats.correct[id] = (this.jpd.stats.correct[id] ?? 0) + 1;
-        if (this.jpd.public.round !== "final") {
-          this.jpd.stats.coryat ??= {};
-          this.jpd.stats.coryat[id] =
-            (this.jpd.stats.coryat[id] ?? 0) + this.jpd.public.currentValue;
-        }
-      }
-      this.jpd.public.scores[id] += delta;
-      if (!this.settings.allowMultipleCorrect) {
-        // Correct answer is next picker
-        this.jpd.public.picker = id;
-        this.jpd.lastCorrectPlayer = id;
-      }
-    }
-    if (correct === false) {
-      if (this.jpd.stats) {
-        this.jpd.stats.incorrect[id] = (this.jpd.stats.incorrect[id] ?? 0) + 1;
-        if (
-          this.jpd.public.round !== "final" &&
-          !this.jpd.public.currentDailyDouble
-        ) {
-          this.jpd.stats.coryat ??= {};
-          this.jpd.stats.coryat[id] =
-            (this.jpd.stats.coryat[id] ?? 0) - this.jpd.public.currentValue;
-        }
-      }
-      this.jpd.public.scores[id] -= delta;
-    }
-    // If null/undefined, don't change scores
-    if (correct != null) {
-      const judgeName = this.roster.find((p) => p.id === judgeId)?.name;
-      const targetName = this.roster.find((p) => p.id === id)?.name;
-      const msg = {
-        id: judgeId ?? "",
-        // name of judge
-        name: judgeName ?? "System",
-        bot: !Boolean(judgeName),
-        cmd: "judge",
-        msg: JSON.stringify({
-          id: id,
-          // name of person being judged
-          name: targetName,
-          answer: this.jpd.public.answers[id],
-          correct,
-          delta: correct ? delta : -delta,
-          confidence,
-        }),
-      };
-      this.addChatMessage(msg);
-      if (!judgeId) {
-        this.aiJudged = true;
-      }
-    }
+    this.applySingleJudgeDecision(judgeId, id, correct, confidence, false);
     const allowMultipleCorrect =
       this.jpd.public.round === "final" || this.settings.allowMultipleCorrect;
     const skipRemaining = !allowMultipleCorrect && correct === true;

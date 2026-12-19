@@ -15,6 +15,7 @@ export const getPerQuestionState = () => {
     currentJudgeAnswerIndex: undefined as number | undefined,
     dailyDoublePlayer: undefined as string | undefined,
     answers: {} as Record<string, string>,
+    playerNames: {} as Record<string, string>,
     submitted: {} as Record<string, boolean>,
     judges: {} as Record<string, boolean | null>,
     buzzes: {} as Record<string, number>,
@@ -77,6 +78,7 @@ export const getGameState = (
       picker: undefined as string | undefined, // If null let anyone pick, otherwise last correct answer
       // below is populated in emitstate from settings
       host: undefined as string | undefined,
+      allowMultipleCorrect: false,
       answerTimeout: 20000,
       finalTimeout: 30000,
       enableAIJudge: false,

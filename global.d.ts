@@ -45,3 +45,16 @@ type GameOptions = {
 };
 
 type RoundName = "start" | "jeopardy" | "double" | "triple" | "final" | "end";
+
+type BulkJudgeResult =
+  | { ok: true; appliedCount: number }
+  | {
+      ok: false;
+      reason:
+        | "unauthorized"
+        | "invalid_payload"
+        | "stale_question"
+        | "not_judging"
+        | "incomplete";
+      missingIds?: string[];
+    };

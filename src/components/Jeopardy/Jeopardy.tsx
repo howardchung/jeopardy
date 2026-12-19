@@ -498,6 +498,40 @@ export class Jeopardy extends React.Component<{
     });
   };
 
+  judgeBulk = (
+    decisions: Record<string, boolean | null>,
+  ): Promise<
+    BulkJudgeResult | { ok: false; reason: "disconnected" | "timeout" }
+  > => {
+    return new Promise((resolve) => {
+      if (!this.socket || !this.socket.connected) {
+        resolve({ ok: false, reason: "disconnected" });
+        return;
+      }
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, reason: "timeout" });
+        }
+      }, 5000);
+      this.socket.emit(
+        "JPD:judgeBulk",
+        {
+          currentQ: this.state.game?.currentQ,
+          decisions,
+        },
+        (res: BulkJudgeResult) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(res);
+          }
+        },
+      );
+    });
+  };
+
   getCategories = () => {
     const game = this.state.game;
     if (!game || !game.board) {
@@ -566,7 +600,7 @@ export class Jeopardy extends React.Component<{
     const categories = this.getCategories();
     const participants = this.props.participants;
     const isSpectator = participants.find((p) => p.id === clientId)?.spectator;
-    const canJudge = !isSpectator && (!game?.host || clientId === game?.host);
+    const canJudge = game?.host ? clientId === game.host : !isSpectator;
     return (
       <>
         {this.state.showCustomModal && (
@@ -611,7 +645,7 @@ export class Jeopardy extends React.Component<{
             onClose={() => this.setState({ showJudgingModal: false })}
             getBuzzOffset={this.getBuzzOffset}
             canJudge={canJudge}
-            onJudge={this.judgeAnswer}
+            onJudgeBulk={this.judgeBulk}
           />
         )}
         {this.state.showSettingsModal && (
@@ -1324,74 +1358,640 @@ const JudgeButtons = ({
   ) : null;
 };
 
+function normalizeAnswerKey(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) {
+    return "";
+  }
+  return trimmed
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
+}
+
+type AnswerGroup = {
+  key: string;
+  displayAnswer: string;
+  memberIds: string[];
+  earliestIndex: number;
+  isExactMatch: boolean;
+};
+
 const BulkJudgeModal = ({
   onClose,
   game,
   participants,
   getBuzzOffset,
   canJudge,
-  onJudge,
+  onJudgeBulk,
 }: {
   onClose: () => void;
   game: PublicGameState | undefined;
   participants: User[];
   getBuzzOffset: (id: string) => number;
   canJudge: boolean;
-  onJudge: (id: string, correct: boolean | null) => void;
+  onJudgeBulk: (
+    decisions: Record<string, boolean | null>,
+  ) => Promise<
+    BulkJudgeResult | { ok: false; reason: "disconnected" | "timeout" }
+  >;
 }) => {
+  const questionKey =
+    game && game.currentQ ? `${game.round}:${game.currentQ}` : null;
+
+  const [drafts, setDrafts] = useState<Record<string, boolean | null>>({});
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Reset drafts only when moving to a different question
+  useEffect(() => {
+    setDrafts({});
+    setExpandedGroups({});
+    setErrorMsg(null);
+    setSubmitting(false);
+  }, [questionKey]);
+
+  const judgeArr = game?.judgeArr ?? [];
+  const serverJudges = game?.judges ?? {};
+  const allowMultipleCorrect = Boolean(
+    game?.round === "final" || game?.allowMultipleCorrect,
+  );
+  const normalizedOfficial = normalizeAnswerKey(game?.currentAnswer);
+
+  // Build answer groups ordered by earliest buzz index in judgeArr
+  const groups: AnswerGroup[] = [];
+  const groupMap = new Map<string, AnswerGroup>();
+  judgeArr.forEach((id, idx) => {
+    const raw = game?.answers[id] ?? "";
+    const key = normalizeAnswerKey(raw);
+    let grp = groupMap.get(key);
+    if (!grp) {
+      grp = {
+        key,
+        displayAnswer: raw.trim(),
+        memberIds: [],
+        earliestIndex: idx,
+        isExactMatch: Boolean(key && normalizedOfficial && key === normalizedOfficial),
+      };
+      groupMap.set(key, grp);
+      groups.push(grp);
+    }
+    grp.memberIds.push(id);
+  });
+
+  const indexOfId = new Map<string, number>();
+  judgeArr.forEach((id, idx) => indexOfId.set(id, idx));
+
+  const getEffectiveDecision = (id: string): boolean | null | undefined => {
+    if (id in serverJudges) {
+      return serverJudges[id];
+    }
+    return drafts[id];
+  };
+
+  // In standard mode, the earliest player marked correct wins and later buzzers are skipped
+  let cutoffIndex = Infinity;
+  if (!allowMultipleCorrect) {
+    for (let i = 0; i < judgeArr.length; i++) {
+      if (getEffectiveDecision(judgeArr[i]) === true) {
+        cutoffIndex = i;
+        break;
+      }
+    }
+  }
+
+  let correctCount = 0;
+  let incorrectCount = 0;
+  let skipCount = 0;
+  let cutoffSkippedCount = 0;
+  let undecidedRequiredCount = 0;
+
+  judgeArr.forEach((id, idx) => {
+    const alreadyJudged = id in serverJudges;
+    if (!alreadyJudged && idx > cutoffIndex) {
+      cutoffSkippedCount += 1;
+      return;
+    }
+    const decision = getEffectiveDecision(id);
+    if (decision === true) correctCount += 1;
+    else if (decision === false) incorrectCount += 1;
+    else if (decision === null) skipCount += 1;
+    else if (!alreadyJudged) undecidedRequiredCount += 1;
+  });
+
+  const getPlayerName = (id: string) => {
+    return (
+      participants.find((p) => p.id === id)?.name ??
+      game?.playerNames?.[id] ??
+      id
+    );
+  };
+
+  const isPlayerDisconnected = (id: string) => {
+    const p = participants.find((u) => u.id === id);
+    return !p || !p.connected;
+  };
+
+  const setGroupDecision = (memberIds: string[], decision: boolean | null) => {
+    setErrorMsg(null);
+    setDrafts((prev) => {
+      const next = { ...prev };
+      memberIds.forEach((id) => {
+        if (!(id in serverJudges)) {
+          next[id] = decision;
+        }
+      });
+      return next;
+    });
+  };
+
+  const setPlayerDecision = (id: string, decision: boolean | null) => {
+    if (id in serverJudges) return;
+    setErrorMsg(null);
+    setDrafts((prev) => ({ ...prev, [id]: decision }));
+  };
+
+  const hasUnjudgedExactMatch = groups.some(
+    (g) =>
+      g.isExactMatch && g.memberIds.some((id) => !(id in serverJudges)),
+  );
+  const blankGroup = groupMap.get("");
+  const hasUnjudgedBlank = Boolean(
+    blankGroup && blankGroup.memberIds.some((id) => !(id in serverJudges)),
+  );
+
+  const markExactMatchesCorrect = () => {
+    setErrorMsg(null);
+    setDrafts((prev) => {
+      const next = { ...prev };
+      groups.forEach((g) => {
+        if (g.isExactMatch) {
+          g.memberIds.forEach((id) => {
+            if (!(id in serverJudges)) {
+              next[id] = true;
+            }
+          });
+        }
+      });
+      return next;
+    });
+  };
+
+  const markBlanksIncorrect = () => {
+    if (!blankGroup) return;
+    setGroupDecision(blankGroup.memberIds, false);
+  };
+
+  const markUndecidedIncorrect = () => {
+    setErrorMsg(null);
+    setDrafts((prev) => {
+      const next = { ...prev };
+      judgeArr.forEach((id, idx) => {
+        if (!(id in serverJudges) && idx <= cutoffIndex && next[id] === undefined) {
+          next[id] = false;
+        }
+      });
+      return next;
+    });
+  };
+
+  const handleSubmitAll = async () => {
+    if (!canJudge || submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    const payloadDecisions: Record<string, boolean | null> = {};
+    for (let i = 0; i < judgeArr.length; i++) {
+      const id = judgeArr[i];
+      if (id in serverJudges) continue;
+      if (i > cutoffIndex) break;
+      if (drafts[id] !== undefined) {
+        payloadDecisions[id] = drafts[id];
+      }
+    }
+    const res = await onJudgeBulk(payloadDecisions);
+    setSubmitting(false);
+    if (res.ok) {
+      onClose();
+    } else if (res.reason === "disconnected") {
+      setErrorMsg("Disconnected from server. Reconnect and try submitting again.");
+    } else if (res.reason === "timeout") {
+      setErrorMsg("Submission timed out. Please try again.");
+    } else if (res.reason === "incomplete") {
+      setErrorMsg("Please judge all required answers before submitting.");
+    } else if (res.reason === "unauthorized") {
+      setErrorMsg("Only the host can submit judging decisions.");
+    } else {
+      setErrorMsg("This question has already finished judging.");
+      onClose();
+    }
+  };
+
+  const canSubmit =
+    canJudge &&
+    !submitting &&
+    undecidedRequiredCount === 0 &&
+    game?.currentJudgeAnswer !== undefined;
+
   return (
     <Modal size="xl" opened onClose={onClose} title={game?.currentAnswer}>
-      <table className="ui-table">
-        <thead>
-          <tr>
-            <th>Player</th>
-            <th>Score</th>
-            <th>Wager</th>
-            <th>Time</th>
-            <th>Decision</th>
-            <th>Answer</th>
-          </tr>
-        </thead>
-        <tbody>
-          {game?.judgeArr.map((clientId) => {
-            return (
-              <tr key={clientId}>
-                <td>
-                  {participants.find((p) => p.id === clientId)?.name ??
-                    clientId}
-                </td>
-                <td>{game.scores[clientId]}</td>
-                <td>{game.wagers[clientId] ?? game.currentValue}</td>
-                <td>
-                  {getBuzzOffset(clientId) && getBuzzOffset(clientId) > 0
-                    ? `+${(getBuzzOffset(clientId) / 1000).toFixed(3)}`
-                    : ""}
-                </td>
-                <td>
-                  <div
-                    style={{
-                      position: "relative",
-                      minHeight: "28px",
-                      minWidth: "100px",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                    }}
-                  >
-                    <JudgeButtons
-                      id={clientId}
-                      game={game}
-                      canJudge={canJudge}
-                      onJudge={onJudge}
-                    />
+      <div className="bulkJudgeContainer">
+        <div className="bulkJudgeToolbar">
+          <div className="bulkJudgeModeNote">
+            {allowMultipleCorrect
+              ? "Multiple correct answers allowed — all answers will be scored."
+              : "Standard mode — earliest correct buzz wins; later buzzers are skipped."}
+          </div>
+          {canJudge && (
+            <div className="bulkJudgeQuickActions">
+              {hasUnjudgedExactMatch && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-xs ui-btn-green"
+                  onClick={markExactMatchesCorrect}
+                >
+                  Exact matches ✓
+                </button>
+              )}
+              {hasUnjudgedBlank && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-xs ui-btn-red"
+                  onClick={markBlanksIncorrect}
+                >
+                  Blanks ✗
+                </button>
+              )}
+              {undecidedRequiredCount > 0 && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-xs ui-btn-grey"
+                  onClick={markUndecidedIncorrect}
+                >
+                  Mark undecided ✗
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {groups.length === 0 ? (
+          <div className="bulkJudgeEmpty">No answers to judge.</div>
+        ) : (
+          <div className="bulkJudgeGroups">
+            {groups.map((group) => {
+              const unjudgedMembers = group.memberIds.filter(
+                (id) => !(id in serverJudges),
+              );
+              const allLocked = unjudgedMembers.length === 0;
+              const allAfterCutoff =
+                !allowMultipleCorrect &&
+                group.memberIds.every(
+                  (id) =>
+                    !(id in serverJudges) &&
+                    (indexOfId.get(id) ?? Infinity) > cutoffIndex,
+                );
+              const hasWinner =
+                !allowMultipleCorrect &&
+                group.memberIds.some((id) => indexOfId.get(id) === cutoffIndex);
+
+              // Determine group-level effective decision across unjudged (or all if locked) members
+              const targetIds = allLocked ? group.memberIds : unjudgedMembers;
+              const decisionsSet = new Set(
+                targetIds.map((id) => getEffectiveDecision(id)),
+              );
+              const groupDecision =
+                decisionsSet.size === 1
+                  ? Array.from(decisionsSet)[0]
+                  : "mixed";
+              const isExpanded = Boolean(expandedGroups[group.key]);
+              const earliestId = group.memberIds[0];
+              const earliestOffset = getBuzzOffset(earliestId);
+
+              return (
+                <div
+                  key={group.key || "__empty__"}
+                  className={`bulkJudgeGroup ${
+                    allAfterCutoff ? "dimmed" : ""
+                  } ${hasWinner ? "winner" : ""}`}
+                >
+                  <div className="bulkJudgeGroupRow">
+                    <div className="bulkJudgeAnswerCol">
+                      <div className="bulkJudgeAnswerHeader">
+                        <span
+                          className={`bulkJudgeAnswerText ${
+                            group.key === "" ? "empty" : ""
+                          }`}
+                        >
+                          {group.displayAnswer || "(No answer)"}
+                        </span>
+                        <span className="ui-badge ui-badge-xs bulkJudgeCountBadge">
+                          {group.memberIds.length}{" "}
+                          {group.memberIds.length === 1 ? "player" : "players"}
+                        </span>
+                        {group.isExactMatch && (
+                          <span className="ui-badge ui-badge-xs bulkJudgeExactBadge">
+                            Exact match
+                          </span>
+                        )}
+                        {hasWinner && (
+                          <span className="ui-badge ui-badge-xs bulkJudgeWinnerBadge">
+                            1st correct
+                          </span>
+                        )}
+                        {allAfterCutoff && (
+                          <span className="ui-badge ui-badge-xs bulkJudgeCutoffBadge">
+                            Skipped (later buzz)
+                          </span>
+                        )}
+                      </div>
+                      <div className="bulkJudgeMembersSummary">
+                        {earliestOffset > 0 && (
+                          <span className="bulkJudgeTime">
+                            +{(earliestOffset / 1000).toFixed(3)}s
+                          </span>
+                        )}
+                        {group.memberIds.map((id) => {
+                          const disconnected = isPlayerDisconnected(id);
+                          const memberLocked = id in serverJudges;
+                          const memberIdx = indexOfId.get(id) ?? Infinity;
+                          const isCutoffSkipped =
+                            !memberLocked && memberIdx > cutoffIndex;
+                          const rawAns = (game?.answers[id] ?? "").trim();
+                          const showVariant =
+                            rawAns && rawAns !== group.displayAnswer;
+                          return (
+                            <span
+                              key={id}
+                              className={`bulkJudgeMemberChip ${
+                                isCutoffSkipped ? "dimmed" : ""
+                              } ${memberIdx === cutoffIndex ? "winner" : ""}`}
+                              title={
+                                showVariant
+                                  ? `Raw answer: "${rawAns}"`
+                                  : undefined
+                              }
+                            >
+                              {getPlayerName(id)}
+                              {game && id in game.wagers ? (
+                                <span className="bulkJudgeWagerTag">
+                                  ${game.wagers[id]}
+                                </span>
+                              ) : null}
+                              {disconnected && (
+                                <IconPlug
+                                  size={12}
+                                  color="#f87171"
+                                  title="Disconnected"
+                                />
+                              )}
+                            </span>
+                          );
+                        })}
+                        {group.memberIds.length > 1 && (
+                          <button
+                            type="button"
+                            className="bulkJudgeExpandBtn"
+                            onClick={() =>
+                              setExpandedGroups((prev) => ({
+                                ...prev,
+                                [group.key]: !prev[group.key],
+                              }))
+                            }
+                          >
+                            {isExpanded ? "Hide players" : "Per-player"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="bulkJudgeActionsCol">
+                      {allLocked ? (
+                        <span className="bulkJudgeLockedLabel">
+                          {groupDecision === true
+                            ? "Judged ✓"
+                            : groupDecision === false
+                              ? "Judged ✗"
+                              : groupDecision === null
+                                ? "Skipped"
+                                : "Judged"}
+                        </span>
+                      ) : (
+                        <div className="bulkJudgeToggleGroup">
+                          <button
+                            type="button"
+                            disabled={!canJudge || submitting}
+                            className={`ui-action-icon ${
+                              groupDecision === true
+                                ? "ui-action-icon-green active"
+                                : ""
+                            }`}
+                            onClick={() =>
+                              setGroupDecision(group.memberIds, true)
+                            }
+                            title="Mark group Correct"
+                          >
+                            <IconCheck size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canJudge || submitting}
+                            className={`ui-action-icon ${
+                              groupDecision === false
+                                ? "ui-action-icon-red active"
+                                : ""
+                            }`}
+                            onClick={() =>
+                              setGroupDecision(group.memberIds, false)
+                            }
+                            title="Mark group Incorrect"
+                          >
+                            <IconX size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canJudge || submitting}
+                            className={`ui-action-icon ${
+                              groupDecision === null
+                                ? "ui-action-icon-grey active"
+                                : ""
+                            }`}
+                            onClick={() =>
+                              setGroupDecision(group.memberIds, null)
+                            }
+                            title="Skip group (no score change)"
+                          >
+                            <IconPlayerTrackNextFilled size={14} />
+                          </button>
+                          {groupDecision === "mixed" && (
+                            <span className="bulkJudgeMixedTag">Mixed</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </td>
-                <td>{game.answers[clientId]}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+
+                  {isExpanded && group.memberIds.length > 1 && (
+                    <div className="bulkJudgeMemberList">
+                      {group.memberIds.map((id) => {
+                        const memberLocked = id in serverJudges;
+                        const memberDecision = getEffectiveDecision(id);
+                        const memberIdx = indexOfId.get(id) ?? Infinity;
+                        const isCutoffSkipped =
+                          !memberLocked && memberIdx > cutoffIndex;
+                        const offset = getBuzzOffset(id);
+                        const disconnected = isPlayerDisconnected(id);
+                        const rawAns = game?.answers[id] ?? "";
+                        return (
+                          <div
+                            key={id}
+                            className={`bulkJudgeMemberRow ${
+                              isCutoffSkipped ? "dimmed" : ""
+                            }`}
+                          >
+                            <div className="bulkJudgeMemberInfo">
+                              <span className="bulkJudgeMemberName">
+                                {getPlayerName(id)}
+                              </span>
+                              {disconnected && (
+                                <IconPlug
+                                  size={13}
+                                  color="#f87171"
+                                  title="Disconnected"
+                                />
+                              )}
+                              <span className="bulkJudgeMemberMeta">
+                                Score: {(game?.scores[id] ?? 0).toLocaleString()}
+                                {game && id in game.wagers
+                                  ? ` · Wager: ${game.wagers[id]}`
+                                  : ""}
+                                {offset > 0
+                                  ? ` · +${(offset / 1000).toFixed(3)}s`
+                                  : ""}
+                              </span>
+                              {rawAns.trim() !== group.displayAnswer && (
+                                <span className="bulkJudgeRawVariant">
+                                  “{rawAns}”
+                                </span>
+                              )}
+                            </div>
+                            <div className="bulkJudgeActionsCol">
+                              {memberLocked ? (
+                                <span className="bulkJudgeLockedLabel">
+                                  {memberDecision === true
+                                    ? "Judged ✓"
+                                    : memberDecision === false
+                                      ? "Judged ✗"
+                                      : "Skipped"}
+                                </span>
+                              ) : isCutoffSkipped ? (
+                                <span className="bulkJudgeCutoffLabel">
+                                  Skipped (later buzz)
+                                </span>
+                              ) : (
+                                <div className="bulkJudgeToggleGroup">
+                                  <button
+                                    type="button"
+                                    disabled={!canJudge || submitting}
+                                    className={`ui-action-icon ${
+                                      memberDecision === true
+                                        ? "ui-action-icon-green active"
+                                        : ""
+                                    }`}
+                                    onClick={() => setPlayerDecision(id, true)}
+                                    title="Correct"
+                                  >
+                                    <IconCheck size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!canJudge || submitting}
+                                    className={`ui-action-icon ${
+                                      memberDecision === false
+                                        ? "ui-action-icon-red active"
+                                        : ""
+                                    }`}
+                                    onClick={() => setPlayerDecision(id, false)}
+                                    title="Incorrect"
+                                  >
+                                    <IconX size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!canJudge || submitting}
+                                    className={`ui-action-icon ${
+                                      memberDecision === null
+                                        ? "ui-action-icon-grey active"
+                                        : ""
+                                    }`}
+                                    onClick={() => setPlayerDecision(id, null)}
+                                    title="Skip"
+                                  >
+                                    <IconPlayerTrackNextFilled size={13} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {errorMsg && <div className="bulkJudgeError">{errorMsg}</div>}
+
+        <div className="bulkJudgeFooter">
+          <div className="bulkJudgeSummary">
+            <span className="correct">{correctCount} ✓</span>
+            <span>·</span>
+            <span className="incorrect">{incorrectCount} ✗</span>
+            {skipCount > 0 && (
+              <>
+                <span>·</span>
+                <span>{skipCount} skip</span>
+              </>
+            )}
+            {cutoffSkippedCount > 0 && (
+              <>
+                <span>·</span>
+                <span>{cutoffSkippedCount} after winner</span>
+              </>
+            )}
+            {undecidedRequiredCount > 0 && (
+              <>
+                <span>·</span>
+                <span className="undecided">
+                  {undecidedRequiredCount} undecided
+                </span>
+              </>
+            )}
+          </div>
+          <div className="bulkJudgeFooterBtns">
+            <button
+              type="button"
+              className="ui-btn ui-btn-grey ui-btn-sm"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn-green ui-btn-sm"
+              disabled={!canSubmit}
+              onClick={handleSubmitAll}
+            >
+              {submitting ? "Submitting..." : "Submit All"}
+            </button>
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 };

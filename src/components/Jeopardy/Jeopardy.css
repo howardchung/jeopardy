@@ -508,3 +508,308 @@
   border: 1px solid var(--ui-border);
   background-color: var(--ui-surface);
 }
+
+/* ---------- Bulk Judge Modal ---------- */
+.bulkJudgeContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bulkJudgeToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.bulkJudgeModeNote {
+  font-size: 12px;
+  color: var(--ui-text-dim);
+}
+
+.bulkJudgeQuickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulkJudgeEmpty {
+  padding: 20px;
+  text-align: center;
+  color: var(--ui-text-dim);
+}
+
+.bulkJudgeGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bulkJudgeGroup {
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius);
+  background-color: var(--ui-surface-raised);
+  overflow: hidden;
+  transition:
+    opacity 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.bulkJudgeGroup.dimmed {
+  opacity: 0.5;
+}
+
+.bulkJudgeGroup.winner {
+  border-color: rgba(22, 163, 74, 0.7);
+}
+
+.bulkJudgeGroupRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.bulkJudgeAnswerCol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bulkJudgeAnswerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bulkJudgeAnswerText {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.bulkJudgeAnswerText.empty {
+  color: var(--ui-text-dim);
+  font-style: italic;
+  font-weight: 500;
+}
+
+.bulkJudgeCountBadge {
+  background-color: #25324d;
+  color: var(--ui-text);
+}
+
+.bulkJudgeExactBadge {
+  background-color: rgba(22, 163, 74, 0.25);
+  color: #86efac;
+  border: 1px solid rgba(22, 163, 74, 0.5);
+}
+
+.bulkJudgeWinnerBadge {
+  background-color: var(--ui-green);
+  color: #ffffff;
+}
+
+.bulkJudgeCutoffBadge {
+  background-color: #334155;
+  color: #cbd5e1;
+}
+
+.bulkJudgeMembersSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ui-text-dim);
+}
+
+.bulkJudgeTime {
+  font-family: monospace;
+  font-size: 11px;
+  color: var(--ui-gold);
+}
+
+.bulkJudgeMemberChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: rgba(15, 23, 42, 0.7);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  font-size: 12px;
+}
+
+.bulkJudgeMemberChip.dimmed {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.bulkJudgeMemberChip.winner {
+  border-color: var(--ui-green);
+  color: #86efac;
+}
+
+.bulkJudgeWagerTag {
+  font-size: 11px;
+  color: var(--ui-gold);
+  font-weight: 600;
+}
+
+.bulkJudgeExpandBtn {
+  background: transparent;
+  border: none;
+  color: #60a5fa;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+  text-decoration: underline;
+}
+
+.bulkJudgeExpandBtn:hover {
+  color: #93c5fd;
+}
+
+.bulkJudgeActionsCol {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bulkJudgeToggleGroup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bulkJudgeToggleGroup .ui-action-icon.active {
+  box-shadow: 0 0 0 2px var(--ui-gold);
+}
+
+.bulkJudgeMixedTag {
+  font-size: 11px;
+  color: var(--ui-gold);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.bulkJudgeLockedLabel,
+.bulkJudgeCutoffLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-text-dim);
+  white-space: nowrap;
+}
+
+.bulkJudgeMemberList {
+  border-top: 1px solid var(--ui-border);
+  background-color: rgba(6, 11, 24, 0.45);
+  display: flex;
+  flex-direction: column;
+}
+
+.bulkJudgeMemberRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px 7px 20px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.bulkJudgeMemberRow:last-child {
+  border-bottom: none;
+}
+
+.bulkJudgeMemberRow.dimmed {
+  opacity: 0.5;
+}
+
+.bulkJudgeMemberInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bulkJudgeMemberName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.bulkJudgeMemberMeta {
+  font-size: 12px;
+  color: var(--ui-text-dim);
+}
+
+.bulkJudgeRawVariant {
+  font-size: 12px;
+  color: var(--ui-gold);
+  font-style: italic;
+}
+
+.bulkJudgeError {
+  padding: 8px 12px;
+  border-radius: var(--ui-radius);
+  background-color: rgba(220, 38, 38, 0.18);
+  border: 1px solid rgba(220, 38, 38, 0.5);
+  color: #fca5a5;
+  font-size: 13px;
+}
+
+.bulkJudgeFooter {
+  position: sticky;
+  bottom: -14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0 2px;
+  margin-top: 4px;
+  border-top: 1px solid var(--ui-border-strong);
+  background-color: var(--ui-surface);
+}
+
+.bulkJudgeSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ui-text-dim);
+}
+
+.bulkJudgeSummary .correct {
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.bulkJudgeSummary .incorrect {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.bulkJudgeSummary .undecided {
+  color: var(--ui-gold);
+  font-weight: 600;
+}
+
+.bulkJudgeFooterBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

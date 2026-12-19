@@ -83,8 +83,8 @@ export function Chat(props: ChatProps) {
         style={{ position: "relative" }}
       >
         <div className="chatMessages">
-          {props.chat.map((msg) => (
-            <ChatMessage key={msg.timestamp + msg.id} {...msg} />
+          {props.chat.map((msg, idx) => (
+            <ChatMessage key={`${msg.timestamp}-${msg.id}-${idx}`} {...msg} />
           ))}
           {/* <div ref={this.messagesEndRef} /> */}
         </div>
