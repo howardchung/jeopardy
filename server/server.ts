@@ -1,7 +1,7 @@
 import util from "node:util";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
-import { serve } from "@hono/node-server";
+import { createAdaptorServer } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { cors } from "hono/cors";
 import os from "node:os";
@@ -151,7 +151,7 @@ async function freeUnusedRooms() {
   }
 }
 
-const server = serve({
+const server = createAdaptorServer({
   fetch: app.fetch,
   createServer:
     config.SSL_CRT_FILE && config.SSL_KEY_FILE
@@ -162,7 +162,6 @@ const server = serve({
     cert: fs.readFileSync(config.SSL_CRT_FILE),
   } : undefined,
 });
-server.close();
 const io = new Server(server, {
   cors: { origin: "*" },
   transports: ["websocket"],
