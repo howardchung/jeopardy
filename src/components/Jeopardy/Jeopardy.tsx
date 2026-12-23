@@ -1087,7 +1087,6 @@ export class Jeopardy extends React.Component<{
                           <th title="First Buzzes / Total Buzzes">
                             1st Buzz %
                           </th>
-                          <th>Avg. Reaction</th>
                           <th>Median Reaction</th>
                           <th>Fastest Buzz</th>
                           <th>Daily Doubles</th>
@@ -1116,10 +1115,6 @@ export class Jeopardy extends React.Component<{
                           const firstBuzzRate =
                             reactionTimes.length > 0
                               ? `${Math.round((firstBuzz / reactionTimes.length) * 100)}%`
-                              : "—";
-                          const avgReaction =
-                            reactionTimes.length > 0
-                              ? `${Math.round(reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length)}ms`
                               : "—";
                           const fastestReaction =
                             reactionTimes.length > 0
@@ -1151,7 +1146,6 @@ export class Jeopardy extends React.Component<{
                               <td>{accuracy}</td>
                               <td>{firstBuzz}</td>
                               <td>{firstBuzzRate}</td>
-                              <td>{avgReaction}</td>
                               <td>{medianReaction}</td>
                               <td>{fastestReaction}</td>
                               <td>{stats?.dailyDoubles?.[p.id] ?? 0}</td>
