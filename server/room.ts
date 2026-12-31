@@ -45,6 +45,7 @@ export class Room {
     undefined as unknown as NodeJS.Timeout;
   private wagerTimeout: NodeJS.Timeout = undefined as unknown as NodeJS.Timeout;
   private sendStateTimeout: NodeJS.Timeout | undefined;
+  private destroyed = false;
   public cleanupInterval: NodeJS.Timeout =
     undefined as unknown as NodeJS.Timeout;
   public lastUpdateTime: Date = new Date();
@@ -600,14 +601,36 @@ export class Room {
   };
 
   saveRoom = async () => {
-    const roomData = this.serialize();
-    const key = this.roomId;
-    await redis?.setex(key, 24 * 60 * 60, roomData);
-    if (config.permaRooms.includes(key)) {
-      await redis?.persist(key);
+    if (this.destroyed) {
+      return;
     }
-    this.lastUpdateTime = new Date();
-    redisCount("saves");
+    try {
+      const roomData = this.serialize();
+      const key = this.roomId;
+      await redis?.setex(key, 24 * 60 * 60, roomData);
+      if (config.permaRooms.includes(key)) {
+        await redis?.persist(key);
+      }
+      this.lastUpdateTime = new Date();
+      redisCount("saves");
+    } catch (e) {
+      console.error("Failed to save room:", this.roomId, e);
+    }
+  };
+
+  destroy = () => {
+    this.destroyed = true;
+    clearInterval(this.cleanupInterval);
+    clearTimeout(this.playClueTimeout);
+    clearTimeout(this.questionAnswerTimeout);
+    clearTimeout(this.wagerTimeout);
+    if (this.sendStateTimeout) {
+      clearTimeout(this.sendStateTimeout);
+      this.sendStateTimeout = undefined;
+    }
+    this.pregenRunId += 1;
+    this.pregenAbortController?.abort();
+    this.pregenAbortController = undefined;
   };
 
   addChatMessage = (chatMsg: any, skipSave = false) => {
@@ -923,7 +946,9 @@ export class Room {
         this.roster.find((p) => p.id === score[0])?.name,
         score[1],
       ]);
-      redis?.lpush("jpd:results", JSON.stringify(scoresNames));
+      redis
+        ?.lpush("jpd:results", JSON.stringify(scoresNames))
+        .catch((e) => console.error("Failed to log jeopardy result:", e));
       this.jpd.public.stats = { ...this.jpd.stats };
     } else {
       this.jpd.public.round = "jeopardy";
@@ -1069,11 +1094,15 @@ export class Room {
         // If the user undoes and then chooses differently than AI, then that's a failed decision
         // Alternative: we can just highlight what the AI thinks is correct instead of auto-applying the decision, then we'll have user feedback for sure
         // If undefined, AI refused to answer
-        redis?.lpush(
-          "jpd:aiJudges",
-          JSON.stringify({ q, a, response, correct: decision?.correct }),
-        );
-        redis?.ltrim("jpd:aiJudges", 0, 1000);
+        redis
+          ?.lpush(
+            "jpd:aiJudges",
+            JSON.stringify({ q, a, response, correct: decision?.correct }),
+          )
+          .catch((e) => console.error("Failed to log aiJudge:", e));
+        redis
+          ?.ltrim("jpd:aiJudges", 0, 1000)
+          .catch((e) => console.error("Failed to trim aiJudges:", e));
       } catch (e) {
         console.log(e);
       }

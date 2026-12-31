@@ -4,6 +4,9 @@ import config from "./config.ts";
 export let redis: Redis | undefined = undefined;
 if (config.REDIS_URL) {
   redis = new Redis(config.REDIS_URL);
+  redis.on("error", (err) => {
+    console.error("Redis error:", err);
+  });
 }
 
 export async function redisCount(prefix: string) {
@@ -46,8 +49,12 @@ export async function redisCountDistinct(prefix: string, item: string) {
     return;
   }
   const key = `${prefix}:${getStartOfHour()}`;
-  await redis.pfadd(key, item);
-  await redis.pexpireat(key, getStartOfHour() + 86400 * 1000);
+  try {
+    await redis.pfadd(key, item);
+    await redis.pexpireat(key, getStartOfHour() + 86400 * 1000);
+  } catch (e) {
+    console.log(e);
+  }
 }
 
 export async function getRedisCountDayDistinct(prefix: string) {

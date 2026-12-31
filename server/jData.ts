@@ -1,6 +1,9 @@
-import { gunzipSync } from "node:zlib";
-import fs from "node:fs";
+import { gunzip } from "node:zlib";
+import { promisify } from "node:util";
+import fs from "node:fs/promises";
 import config from "./config.ts";
+
+const gunzipAsync = promisify(gunzip);
 
 let qs = 0;
 let eps = 0;
@@ -24,24 +27,32 @@ setInterval(loadJData, 24 * 60 * 60 * 1000);
 
 async function loadJData(fileName?: string) {
   console.time("load");
-  let buf: Buffer | undefined;
-  if (fileName) {
-    buf = fs.readFileSync("./jeopardy.json.gz");
-  } else {
-    if (config.NODE_ENV !== "development") {
-      const resp = await fetch(
-        "https://github.com/howardchung/j-archive-parser/raw/release/jeopardy.json.gz",
-      );
-      if (resp.ok) {
-        buf = Buffer.from(await resp.arrayBuffer());
+  try {
+    let buf: Buffer | undefined;
+    if (fileName) {
+      buf = await fs.readFile(fileName);
+    } else {
+      if (config.NODE_ENV !== "development") {
+        const resp = await fetch(
+          "https://github.com/howardchung/j-archive-parser/raw/release/jeopardy.json.gz",
+        );
+        if (resp.ok) {
+          buf = Buffer.from(await resp.arrayBuffer());
+        }
       }
     }
+    if (buf) {
+      jData = JSON.parse((await gunzipAsync(buf)).toString());
+      updateJDataStats();
+    }
+  } catch (e) {
+    console.error("Failed to load jData:", e);
+    if (fileName) {
+      throw e;
+    }
+  } finally {
+    console.timeEnd("load");
   }
-  if (buf) {
-    jData = JSON.parse(gunzipSync(buf).toString());
-    updateJDataStats();
-  }
-  console.timeEnd("load");
 }
 
 function updateJDataStats() {

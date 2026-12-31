@@ -139,15 +139,27 @@ async function freeUnusedRooms() {
   // Frees up some JS memory space when process is long-running
   // If running without redis, keep rooms in memory
   // We don't currently attempt to reload rooms from redis on demand
-  if (redis) {
-    rooms.forEach(async (room, key) => {
-      if (room.roster.length === 0 && !(await redis?.get(key))) {
-        clearInterval(room.cleanupInterval);
-        rooms.delete(key);
-        // Unregister the namespace to avoid dupes
-        io._nsps.delete(key);
+  if (!redis) {
+    return;
+  }
+  for (const [key, room] of rooms) {
+    if (room.roster.length !== 0) {
+      continue;
+    }
+    try {
+      if (await redis.get(key)) {
+        continue;
       }
-    });
+    } catch (e) {
+      console.error("Failed to check room in redis:", key, e);
+      continue;
+    }
+    if (room.roster.length === 0 && rooms.get(key) === room) {
+      room.destroy();
+      rooms.delete(key);
+      // Unregister the namespace to avoid dupes
+      io._nsps.delete(key);
+    }
   }
 }
 
