@@ -19,7 +19,7 @@
     "hono": "^5.0.5",
     "ioredis": "^5.8.2",
     "openai": "^6.49.0",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.1",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {
