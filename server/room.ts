@@ -1009,26 +1009,35 @@ export class Room {
       !this.undoActivated &&
       this.jpd.public.currentJudgeAnswer
     ) {
-      // We don't await here since AI judging shouldn't block UI
-      // But we want to trigger it whenever we move on to the next answer
+      // Defer AI judging so shortcut paths (empty/exact match) cannot re-enter
+      // revealAnswer()/judgeAnswer() synchronously before state is sent.
       // The result might come back after we already manually judged, in that case we just log it and ignore
-      this.doAiJudge({
-        currentQ: this.jpd.public.currentQ,
-        id: this.jpd.public.currentJudgeAnswer,
+      const currentQ = this.jpd.public.currentQ;
+      const id = this.jpd.public.currentJudgeAnswer;
+      queueMicrotask(() => {
+        void this.doAiJudge({ currentQ, id });
       });
     }
   };
 
   doAiJudge = async (data: { currentQ: string; id: string }) => {
-    // count the number of automatic judges
-    redisCount("aiJudge");
     // currentQ: The board coordinates of the current question, e.g. 1_3
     // id: clientId of the person being judged
     const { currentQ, id } = data;
+    if (
+      this.jpd.public.currentQ !== currentQ ||
+      this.jpd.public.currentJudgeAnswer !== id ||
+      this.undoActivated ||
+      !this.settings.enableAIJudge
+    ) {
+      return;
+    }
+    // count the number of automatic judges
+    redisCount("aiJudge");
     // The question text
     const q = this.jpd.board[currentQ]?.q ?? "";
     const a = this.jpd.public.currentAnswer ?? "";
-    const response = this.jpd.public.answers[id];
+    const response = this.jpd.public.answers[id] ?? "";
     let correct: boolean | null = null;
     if (response === "") {
       // empty response is always wrong
