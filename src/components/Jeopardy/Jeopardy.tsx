@@ -188,11 +188,14 @@ export class Jeopardy extends React.Component<{
     //     );
     //   }
     // });
-    socket.on("JPD:playClue", async (qid: string, text: string) => {
+    socket.on("JPD:playClue", async (qid: string, text?: string) => {
       this.setState({
         localAnswer: "",
         localWager: "",
       });
+      if (!text) {
+        return;
+      }
       // Read the question
       // console.log('JPD:playClue', text);
       // Remove parenthetical starts and blanks
@@ -408,7 +411,10 @@ export class Jeopardy extends React.Component<{
   //   }, 10000);
   // };
 
-  sayText = async (text: string) => {
+  sayText = async (text?: string) => {
+    if (!text) {
+      return;
+    }
     if (this.state.readingDisabled) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       return;
@@ -444,27 +450,31 @@ export class Jeopardy extends React.Component<{
     }
     // If we errored, fallback to browser TTS
     let isIOS = /iPad|iPhone|iPod/.test(navigator.platform);
-    if (isIOS) {
-      // on iOS speech synthesis just never returns
+    if (
+      isIOS ||
+      !window.speechSynthesis ||
+      typeof SpeechSynthesisUtterance === "undefined"
+    ) {
+      // on iOS or when speech synthesis is unavailable, speech synthesis never returns
       await new Promise((resolve) => setTimeout(resolve, 2000));
       return;
     }
     await new Promise((resolve) => {
-      window.speechSynthesis?.cancel();
+      window.speechSynthesis.cancel();
       const utterThis = new SpeechSynthesisUtterance(text);
       // let retryCount = 0;
       // while (speechSynthesis.getVoices().length === 0 && retryCount < 3) {
       //   retryCount += 1;
       //   await new Promise((resolve) => setTimeout(resolve, 500));
       // }
-      let voices = window.speechSynthesis?.getVoices();
-      let target = voices.find(
+      let voices = window.speechSynthesis.getVoices();
+      let target = voices?.find(
         (voice) => voice.name === "Google UK English Male",
       );
       if (target) {
         utterThis.voice = target;
       }
-      window.speechSynthesis?.speak(utterThis);
+      window.speechSynthesis.speak(utterThis);
       utterThis.onend = resolve;
       utterThis.onerror = resolve;
     });
