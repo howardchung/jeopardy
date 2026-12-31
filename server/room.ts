@@ -203,7 +203,7 @@ export class Room {
         if (this.jpd.public.currentQ) {
           return;
         }
-        if (!this.jpd.public.board[id]) {
+        if (!Object.hasOwn(this.jpd.public.board, id)) {
           return;
         }
         // Undo no longer possible after next question is picked
@@ -802,7 +802,8 @@ export class Room {
           // Random an episode
           number = nums[Math.floor(Math.random() * nums.length)];
         }
-        loadedData = jData[number];
+        loadedData =
+          number && Object.hasOwn(jData, number) ? jData[number] : undefined;
       }
     }
     if (loadedData) {
@@ -1404,7 +1405,7 @@ export class Room {
 
   revealQuestion = () => {
     this.jpd.public.waitingForWager = undefined;
-    if (this.jpd.public.board[this.jpd.public.currentQ]) {
+    if (Object.hasOwn(this.jpd.public.board, this.jpd.public.currentQ)) {
       this.jpd.public.board[this.jpd.public.currentQ].question =
         this.jpd.board[this.jpd.public.currentQ]?.q;
     }

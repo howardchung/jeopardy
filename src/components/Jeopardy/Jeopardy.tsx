@@ -265,21 +265,19 @@ export class Jeopardy extends React.Component<{
   async componentDidUpdate(prevProps: any, prevState: any) {
     if (!prevState.game?.currentQ && this.state.game?.currentQ) {
       // Run growing clue animation
-      const clue = document.getElementById(
-        "clueContainerContainer",
-      ) as HTMLElement;
-      const board = document.getElementById("board") as HTMLElement;
-      const box = document.getElementById(
-        this.state.game?.currentQ,
-      ) as HTMLElement;
-      clue.style.position = "absolute";
-      clue.style.left = box.offsetLeft + "px";
-      clue.style.top = box.offsetTop + "px";
-      setTimeout(() => {
-        clue.style.left = board.scrollLeft + "px";
-        clue.style.top = "0px";
-        clue.style.transform = "scale(1)";
-      }, 1);
+      const clue = document.getElementById("clueContainerContainer");
+      const board = document.getElementById("board");
+      const box = document.getElementById(this.state.game.currentQ);
+      if (clue && board && box) {
+        clue.style.position = "absolute";
+        clue.style.left = box.offsetLeft + "px";
+        clue.style.top = box.offsetTop + "px";
+        setTimeout(() => {
+          clue.style.left = board.scrollLeft + "px";
+          clue.style.top = "0px";
+          clue.style.transform = "scale(1)";
+        }, 1);
+      }
     }
     const judgeId = this.state.game?.currentJudgeAnswer;
     if (judgeId && prevState.game?.currentJudgeAnswer !== judgeId) {
@@ -895,7 +893,7 @@ export class Jeopardy extends React.Component<{
                       )}
                     </div>
                     <div className="clue">
-                      {renderQuestion(game.board[game.currentQ].question)}
+                      {renderQuestion(game.board[game.currentQ]?.question)}
                     </div>
                     <div className="clueControls">
                       {!game.currentAnswer &&
