@@ -431,13 +431,29 @@ export class Room {
         }
       });
       socket.on("JPD:enableAiJudge", (raw: unknown) => {
+        if (this.settings.host && clientId !== this.settings.host) {
+          return;
+        }
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
+          return;
+        }
         this.settings.enableAIJudge = Boolean(raw);
         this.sendState();
         // optional: If we're in the judging phase, trigger the AI judge here
         // That way we can decide to use AI judge after the first answer has already been revealed
       });
       socket.on("JPD:enableAiVoices", (raw: unknown) => {
-        this.settings.enableAIVoices = Boolean(raw);
+        if (this.settings.host && clientId !== this.settings.host) {
+          return;
+        }
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
+          return;
+        }
+        const enable = Boolean(raw);
+        if (enable && !config.RVC_SERVICE_URL) {
+          return;
+        }
+        this.settings.enableAIVoices = enable;
         if (!this.settings.enableAIVoices) {
           this.pregenRunId += 1;
           this.pregenAbortController?.abort();
@@ -450,6 +466,9 @@ export class Room {
       });
       socket.on("JPD:updateTimeouts", (raw: unknown) => {
         if (this.settings.host && clientId !== this.settings.host) {
+          return;
+        }
+        if (this.isSpectator(clientId) && clientId !== this.settings.host) {
           return;
         }
         if (!raw || typeof raw !== "object") {
@@ -481,12 +500,24 @@ export class Room {
           return;
         }
         if (data === "/clear") {
+          if (this.settings.host && clientId !== this.settings.host) {
+            return;
+          }
+          if (this.isSpectator(clientId) && clientId !== this.settings.host) {
+            return;
+          }
           this.chat.length = 0;
           io.of(roomId).emit("chatinit", this.chat);
           return;
         }
         if (data.startsWith("/aivoices")) {
-          this.pregenAIVoices();
+          if (
+            config.RVC_SERVICE_URL &&
+            (!this.settings.host || clientId === this.settings.host) &&
+            (!this.isSpectator(clientId) || clientId === this.settings.host)
+          ) {
+            this.pregenAIVoices();
+          }
         }
         const sender = this.roster.find((p) => p.id === clientId);
         const chatMsg = { id: clientId, name: sender?.name, msg: data };

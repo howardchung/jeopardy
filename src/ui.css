@@ -371,6 +371,11 @@ body {
   touch-action: manipulation;
 }
 
+.ui-switch.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .ui-switch input {
   position: absolute;
   opacity: 0;

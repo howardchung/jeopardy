@@ -699,6 +699,7 @@ export class Jeopardy extends React.Component<{
           <div className="controlToggle">
             <Switch
               checked={Boolean(game?.enableAIJudge)}
+              disabled={!canJudge}
               onChange={(e) => {
                 this.socket?.emit("JPD:enableAiJudge", e.target.checked);
               }}
@@ -2180,16 +2181,23 @@ function Modal({
 
 function Switch({
   checked,
+  disabled,
   onChange,
   label,
 }: {
   checked?: boolean;
+  disabled?: boolean;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   label: string;
 }) {
   return (
-    <label className="ui-switch">
-      <input type="checkbox" checked={Boolean(checked)} onChange={onChange} />
+    <label className={`ui-switch${disabled ? " disabled" : ""}`}>
+      <input
+        type="checkbox"
+        checked={Boolean(checked)}
+        disabled={disabled}
+        onChange={onChange}
+      />
       <span className="ui-switch-track">
         <span className="ui-switch-thumb" />
       </span>
