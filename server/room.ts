@@ -950,6 +950,7 @@ export class Room {
   };
 
   setQuestionAnswerTimeout = (durationMs: number) => {
+    clearTimeout(this.questionAnswerTimeout);
     this.questionAnswerTimeout = setTimeout(() => {
       if (this.jpd.public.round !== "final") {
         this.io.of(this.roomId).emit("JPD:playTimesUp");
@@ -1312,6 +1313,9 @@ export class Room {
   };
 
   submitWager = (id: string, wager: number) => {
+    if (!this.jpd.public.waitingForWager?.[id]) {
+      return;
+    }
     if (id in this.jpd.wagers) {
       return;
     }
@@ -1355,6 +1359,7 @@ export class Room {
   };
 
   setWagerTimeout = (durationMs: number, endTS?: number) => {
+    clearTimeout(this.wagerTimeout);
     this.jpd.public.wagerEndTS = endTS ?? Date.now() + durationMs;
     this.wagerTimeout = setTimeout(() => {
       if (Object.keys(this.jpd.public.waitingForWager ?? {}).length === 0) {
@@ -1404,6 +1409,7 @@ export class Room {
   };
 
   setPlayClueTimeout = (durationMs: number) => {
+    clearTimeout(this.playClueTimeout);
     this.playClueTimeout = setTimeout(() => {
       this.playClueDone();
     }, durationMs);
