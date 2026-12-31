@@ -12,7 +12,7 @@ const defaults = {
   PORT: "8083", // Port to use for server
   NODE_ENV: "",
   OPENAI_SECRET_KEY: "",
-  STATS_KEY: "test",
+  STATS_KEY: "",
   REDIS_URL: "",
   RVC_SERVICE_URL: "http://127.0.0.1:8084",
 };
