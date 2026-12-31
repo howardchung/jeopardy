@@ -313,10 +313,13 @@ export class Room {
         if (
           // In final, we always wait the full designated time
           this.jpd.public.round !== "final" &&
-          // Otherwise if all connected players have submitted, move on
-          this.getActivePlayers().every(
-            (p) => p.id in this.jpd.public.submitted || !p.connected,
-          )
+          // In Daily Double, only the Daily Double player answers
+          ((this.jpd.public.currentDailyDouble &&
+            clientId === this.jpd.public.dailyDoublePlayer) ||
+            // Otherwise if all connected players have submitted, move on
+            this.getActivePlayers().every(
+              (p) => p.id in this.jpd.public.submitted || !p.connected,
+            ))
         ) {
           this.revealAnswer();
         } else {
