@@ -72,7 +72,7 @@ export class Jeopardy extends React.Component<{
   setSocket: (socket: Socket | undefined) => void;
   setParticipants: (users: User[]) => void;
   setScrollTimestamp: (ts: number) => void;
-  setChat: (chat: ChatMessage[]) => void;
+  setChat: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
 }> {
   public state = {
     game: undefined as PublicGameState | undefined,
@@ -129,9 +129,7 @@ export class Jeopardy extends React.Component<{
       if (document.visibilityState && document.visibilityState !== "visible") {
         new Audio("/clearly.mp3").play();
       }
-      // There may be race condition issues if we append using [...this.state.chat, data]
-      this.props.chat.push(data);
-      this.props.setChat(this.props.chat);
+      this.props.setChat((prev) => [...prev, data]);
       this.props.setScrollTimestamp(Number(new Date()));
     });
     socket.on("roster", (data: User[]) => {
