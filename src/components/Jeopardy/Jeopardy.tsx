@@ -231,14 +231,18 @@ export class Jeopardy extends React.Component<{
       }
       for (let i = 0; i < clueSets.length; i++) {
         await new Promise((resolve) => setTimeout(resolve, 400));
-        clueSets[i].forEach((clue) => delete this.state.clueMask[clue]);
-        this.setState({ clueMask: this.state.clueMask });
+        if (this.state.categoryReadTime !== now) {
+          return;
+        }
+        const newClueMask = { ...this.state.clueMask };
+        clueSets[i].forEach((clue) => delete newClueMask[clue]);
+        this.setState({ clueMask: newClueMask });
       }
       // Reveal and read categories
       const categories = this.getCategories();
       for (let i = 0; i < this.state.categoryMask.length; i++) {
         if (this.state.categoryReadTime !== now) {
-          continue;
+          return;
         }
         let newMask: Boolean[] = [...this.state.categoryMask];
         newMask[i] = true;

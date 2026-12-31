@@ -886,32 +886,34 @@ export class Room {
       }
     } else if (this.jpd.public.round === "triple") {
       this.jpd.public.round = "final";
-      const now = Date.now();
-      this.jpd.public.waitingForWager = {};
-      // There's no picker for final. In host mode we set one above
-      this.jpd.public.picker = undefined;
-      // Ask all players for wager (including disconnected since they might come back)
-      this.getActivePlayers().forEach((p) => {
-        this.jpd.public.waitingForWager![p.id] = true;
-      });
-      this.setWagerTimeout(this.settings.finalTimeout);
-      if (this.jpd.stats) {
-        this.jpd.stats.questions += 1;
+      if (this.jpd.final?.length) {
+        const now = Date.now();
+        this.jpd.public.waitingForWager = {};
+        // There's no picker for final. In host mode we set one above
+        this.jpd.public.picker = undefined;
+        // Ask all players for wager (including disconnected since they might come back)
+        this.getActivePlayers().forEach((p) => {
+          this.jpd.public.waitingForWager![p.id] = true;
+        });
+        this.setWagerTimeout(this.settings.finalTimeout);
+        if (this.jpd.stats) {
+          this.jpd.stats.questions += 1;
+        }
+        // autopick the question
+        this.jpd.public.currentQ = "1_1";
+        // autobuzz the players in ascending score order
+        let playerIds = this.getActivePlayers().map((p) => p.id);
+        playerIds.sort(
+          (a, b) =>
+            Number(this.jpd.public.scores[a] || 0) -
+            Number(this.jpd.public.scores[b] || 0),
+        );
+        playerIds.forEach((pid) => {
+          this.jpd.public.buzzes[pid] = now;
+        });
+        // Play the category sound
+        this.io.of(this.roomId).emit("JPD:playRightanswer");
       }
-      // autopick the question
-      this.jpd.public.currentQ = "1_1";
-      // autobuzz the players in ascending score order
-      let playerIds = this.getActivePlayers().map((p) => p.id);
-      playerIds.sort(
-        (a, b) =>
-          Number(this.jpd.public.scores[a] || 0) -
-          Number(this.jpd.public.scores[b] || 0),
-      );
-      playerIds.forEach((pid) => {
-        this.jpd.public.buzzes[pid] = now;
-      });
-      // Play the category sound
-      this.io.of(this.roomId).emit("JPD:playRightanswer");
     } else if (this.jpd.public.round === "final") {
       this.jpd.public.round = "end";
       // Log the results
@@ -933,6 +935,7 @@ export class Room {
       );
       if (Object.keys(this.jpd.public.board).length === 0) {
         this.nextRound();
+        return;
       }
     }
     this.sendState();
