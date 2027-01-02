@@ -17,6 +17,7 @@ import {
   IconArrowBackUp,
   IconBulb,
   IconCheck,
+  IconChecks,
   IconCornerDownRight,
   IconDownload,
   IconEye,
@@ -651,6 +652,10 @@ export class Jeopardy extends React.Component<{
     const participants = this.props.participants;
     const isSpectator = participants.find((p) => p.id === clientId)?.spectator;
     const canJudge = game?.host ? clientId === game.host : !isSpectator;
+    const hostName = game?.host
+      ? participants.find((p) => p.id === game.host)?.name ||
+        game.playerNames?.[game.host]
+      : undefined;
     return (
       <>
         {this.state.showCustomModal && (
@@ -858,6 +863,28 @@ export class Jeopardy extends React.Component<{
                 day: "numeric",
               })}
               {game && game.info ? " - " + game.info : ""}
+            </span>
+          )}
+          {game?.host && (
+            <span
+              className="ui-badge ui-badge-md gameModeBadge hostModeBadge"
+              title={
+                hostName
+                  ? `Host Mode (${hostName}): Only the host can select questions and judge answers`
+                  : "Host Mode: Only the host can select questions and judge answers"
+              }
+            >
+              <IconStarFilled size={13} />
+              Host Mode
+            </span>
+          )}
+          {game?.allowMultipleCorrect && (
+            <span
+              className="ui-badge ui-badge-md gameModeBadge multiCorrectBadge"
+              title="Multi-Correct: Multiple correct answers allowed; Daily Doubles disabled and any player can pick questions (unless there is a host)"
+            >
+              <IconChecks size={14} />
+              Multi-Correct
             </span>
           )}
         </div>

@@ -60,6 +60,24 @@
   flex-shrink: 0;
 }
 
+.gameModeBadge {
+  height: 36px;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.hostModeBadge {
+  background-color: rgba(245, 196, 81, 0.18);
+  border-color: rgba(245, 196, 81, 0.55);
+  color: var(--ui-gold);
+}
+
+.multiCorrectBadge {
+  background-color: rgba(22, 163, 74, 0.22);
+  border-color: rgba(22, 163, 74, 0.55);
+  color: #86efac;
+}
+
 /* ---------- Jeopardy Main Layout ---------- */
 .jeopardyMain {
   display: flex;

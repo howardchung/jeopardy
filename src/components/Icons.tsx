@@ -100,6 +100,13 @@ export const IconArrowBackUp = makeIcon(
 
 export const IconCheck = makeIcon(<path d="M5 12l5 5l10 -10" />);
 
+export const IconChecks = makeIcon(
+  <>
+    <path d="M7 12l5 5l10 -10" />
+    <path d="M2 12l5 5m5 -5l5 -5" />
+  </>,
+);
+
 export const IconCornerDownRight = makeIcon(
   <>
     <path d="M6 6v6a3 3 0 0 0 3 3h10l-4 -4m0 8l4 -4" />
