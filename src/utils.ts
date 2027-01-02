@@ -132,7 +132,6 @@ export async function generateName(): Promise<string> {
 const UUID_V4_REGEX =
   /^[0-9A-F]{8}-[0-9A-F]{4}-[4][0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i;
 
-let cachedClientId: string | undefined;
 let cachedClientSecret: string | undefined;
 
 export function isValidUUID(id: string) {
@@ -155,13 +154,6 @@ function getOrCreateStoredUUID(storageKey: string): string {
     // Ignore storage write failures (e.g. restricted privacy mode)
   }
   return generated;
-}
-
-export function getOrCreateClientId() {
-  if (!cachedClientId) {
-    cachedClientId = getOrCreateStoredUUID("jeopardy-clientid");
-  }
-  return cachedClientId;
 }
 
 export function getOrCreateClientSecret() {

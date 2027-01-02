@@ -7,7 +7,6 @@ import {
   getColor,
   generateName,
   serverPath,
-  getOrCreateClientId,
   getOrCreateClientSecret,
 } from "../../utils";
 import { io, type Socket } from "socket.io-client";
@@ -76,6 +75,7 @@ export class Jeopardy extends React.Component<{
   setChat: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
 }> {
   public state = {
+    clientId: "",
     game: undefined as PublicGameState | undefined,
     isIntroPlaying: false,
     localAnswer: "",
@@ -110,12 +110,14 @@ export class Jeopardy extends React.Component<{
     const socket = io(serverPath + roomId, {
       transports: ["websocket"],
       auth: {
-        clientId: getOrCreateClientId(),
         clientSecret: getOrCreateClientSecret(),
       },
     });
     this.socket = socket;
     this.props.setSocket(socket);
+    socket.on("JPD:clientId", (clientId: string) => {
+      this.setState({ clientId });
+    });
     socket.on("connect", async () => {
       this.wasReplaced = false;
       this.setState({ overlayMsg: "", overlayCanReconnect: false });
@@ -645,7 +647,7 @@ export class Jeopardy extends React.Component<{
   };
 
   render() {
-    const clientId = getOrCreateClientId();
+    const clientId = this.state.clientId;
     const game = this.state.game;
     const categories = this.getCategories();
     const participants = this.props.participants;
