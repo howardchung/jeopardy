@@ -26,11 +26,16 @@ export function App() {
   }, []);
 
   const updateName = useCallback(
-    (name: string) => {
-      if (socket) {
+    (name: string, targetSocket?: Socket) => {
+      const activeSocket = targetSocket ?? socket;
+      if (activeSocket) {
         setMyName(name);
-        socket.emit("CMD:name", name);
-        window.localStorage.setItem("watchparty-username", name);
+        activeSocket.emit("CMD:name", name);
+        try {
+          window.localStorage.setItem("watchparty-username", name);
+        } catch {
+          // Ignore storage write failures
+        }
       }
     },
     [socket],

@@ -129,14 +129,46 @@ export async function generateName(): Promise<string> {
   return response.text();
 }
 
-export function getOrCreateClientId() {
-  let clientId = window.localStorage.getItem("jeopardy-clientid");
-  if (!clientId) {
-    // Generate a new clientID and save it
-    clientId = crypto.randomUUID ? crypto.randomUUID() : uuidv4();
-    window.localStorage.setItem("jeopardy-clientid", clientId);
+const UUID_V4_REGEX =
+  /^[0-9A-F]{8}-[0-9A-F]{4}-[4][0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i;
+
+let cachedClientId: string | undefined;
+let cachedClientSecret: string | undefined;
+
+export function isValidUUID(id: string) {
+  return UUID_V4_REGEX.test(id);
+}
+
+function getOrCreateStoredUUID(storageKey: string): string {
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    if (stored && isValidUUID(stored)) {
+      return stored;
+    }
+  } catch {
+    // Fall back to in-memory UUID if localStorage is unavailable
   }
-  return clientId;
+  const generated = crypto.randomUUID ? crypto.randomUUID() : uuidv4();
+  try {
+    window.localStorage.setItem(storageKey, generated);
+  } catch {
+    // Ignore storage write failures (e.g. restricted privacy mode)
+  }
+  return generated;
+}
+
+export function getOrCreateClientId() {
+  if (!cachedClientId) {
+    cachedClientId = getOrCreateStoredUUID("jeopardy-clientid");
+  }
+  return cachedClientId;
+}
+
+export function getOrCreateClientSecret() {
+  if (!cachedClientSecret) {
+    cachedClientSecret = getOrCreateStoredUUID("jeopardy-clientsecret");
+  }
+  return cachedClientSecret;
 }
 
 function uuidv4() {

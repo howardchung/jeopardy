@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Socket, Server } from "socket.io";
 import Papa from "papaparse";
 import { redis, redisCount } from "./redis.ts";
@@ -11,6 +12,7 @@ import { getJData } from "./jData.ts";
 declare module "socket.io" {
   interface Socket {
     clientId: string;
+    clientSecretHash?: string;
   }
 }
 
@@ -28,11 +30,12 @@ export class Room {
     enableAIJudge: false,
     enableAIVoices: false,
   };
+  private clientSecretHashes: Record<string, string> = {};
 
   // Unserialized state
   private io: Server;
   public roomId: string;
-  private socketIdMap: Record<string, string> = {};
+  private socketIdMap: Map<string, string> = new Map();
   // Note: snapshot is not persisted so undo is not possible if server restarts
   private jpdSnapshot: ReturnType<typeof getGameState> | undefined;
   private undoActivated: boolean | undefined = undefined;
@@ -89,11 +92,10 @@ export class Room {
     );
 
     io.of(roomId).use((socket, next) => {
-      // We use the clientId for game state
-      // This avoids potentially unreliable reconnection issues since socket.id changes on each reconnection
-      // TODO We should probably validate that a reconnecting player is who they say they are (maybe via a private sessionID passed on initial connection?)
-      // Otherwise a malicious user can spoof as another player (but we kind of trust the players anyway for judging)
-      const clientId = socket.handshake.query?.clientId;
+      // We use the clientId for game state so players keep their identity across reconnects
+      // Validate only in middleware; room state is mutated in the connection handler so aborted handshakes can't leave ghost entries
+      const clientId =
+        socket.handshake.auth?.clientId ?? socket.handshake.query?.clientId;
       if (typeof clientId !== "string") {
         next(new Error("invalid clientId type"));
         return;
@@ -104,12 +106,61 @@ export class Room {
         return;
       }
 
-      // Disconnect other sockets with this clientId
-      if (this.socketIdMap[clientId]) {
-        io.of(roomId).sockets.get(this.socketIdMap[clientId])?.disconnect();
+      const clientSecret = socket.handshake.auth?.clientSecret;
+      const existingHash = Object.hasOwn(this.clientSecretHashes, clientId)
+        ? this.clientSecretHashes[clientId]
+        : undefined;
+      if (clientSecret !== undefined) {
+        if (typeof clientSecret !== "string" || !isValidUUID(clientSecret)) {
+          next(new Error("invalid clientSecret format"));
+          return;
+        }
+        const secretHash = hashClientSecret(clientSecret);
+        if (existingHash && !hashesEqual(existingHash, secretHash)) {
+          next(new Error("clientId authentication failed"));
+          return;
+        }
+        socket.clientSecretHash = secretHash;
+      } else if (existingHash) {
+        next(new Error("clientId authentication failed"));
+        return;
       }
-      // Keep track of the current socketID associated with this client (only used for signaling and kicking)
-      this.socketIdMap[clientId] = socket.id;
+
+      socket.clientId = clientId;
+      next();
+    });
+
+    io.of(roomId).on("connection", (socket: Socket) => {
+      const { clientId, clientSecretHash } = socket;
+      if (!clientId) {
+        socket.disconnect();
+        return;
+      }
+
+      // Bind or re-verify the clientSecret hash once connected
+      const existingHash = Object.hasOwn(this.clientSecretHashes, clientId)
+        ? this.clientSecretHashes[clientId]
+        : undefined;
+      if (existingHash) {
+        if (!clientSecretHash || !hashesEqual(existingHash, clientSecretHash)) {
+          socket.disconnect();
+          return;
+        }
+      } else if (clientSecretHash) {
+        this.clientSecretHashes[clientId] = clientSecretHash;
+      }
+
+      // Record the new socket before disconnecting the previous one so onDisconnect
+      // for the replaced socket does not mark the player disconnected or trigger extra broadcasts
+      const prevSocketId = this.socketIdMap.get(clientId);
+      this.socketIdMap.set(clientId, socket.id);
+      if (prevSocketId && prevSocketId !== socket.id) {
+        const prevSocket = io.of(roomId).sockets.get(prevSocketId);
+        if (prevSocket) {
+          prevSocket.emit("JPD:replaced");
+          prevSocket.disconnect();
+        }
+      }
 
       // Add to roster, or update if they're just reconnecting
       const existingIndex = this.roster.findIndex((p) => p.id === clientId);
@@ -129,16 +180,7 @@ export class Room {
         this.roster[existingIndex].connected = true;
         this.roster[existingIndex].disconnectTime = 0;
       }
-      next();
-    });
 
-    io.of(roomId).on("connection", (socket: Socket) => {
-      const clientId = socket.handshake.query?.clientId;
-      // We already validated the type in middleware, this is just for TS
-      if (typeof clientId !== "string") {
-        return;
-      }
-      socket.clientId = clientId;
       // Allow a reconnecting (or newly joined) active player to wager if Final Jeopardy
       // is still in the wagering phase and they haven't submitted a wager yet
       if (
@@ -149,6 +191,7 @@ export class Room {
       ) {
         this.jpd.public.waitingForWager[clientId] = true;
       }
+
       socket.emit("JPD:state", this.preparePublicState());
       this.sendRoster();
       socket.emit("chatinit", this.chat);
@@ -543,7 +586,8 @@ export class Room {
 
   onDisconnect = (socket: Socket) => {
     const { clientId } = socket;
-    if (socket.id === this.socketIdMap[clientId]) {
+    if (this.socketIdMap.get(clientId) === socket.id) {
+      this.socketIdMap.delete(clientId);
       let targetIndex = this.roster.findIndex((p) => p.id === clientId);
       if (targetIndex >= 0) {
         this.roster[targetIndex].connected = false;
@@ -560,6 +604,7 @@ export class Room {
       creationTime: this.creationTime,
       jpd: this.jpd,
       settings: this.settings,
+      clientSecretHashes: this.clientSecretHashes,
     });
   };
 
@@ -607,6 +652,17 @@ export class Room {
         ...roomObj.settings,
         enableAIVoices: Boolean(roomObj.settings.enableAIVoices),
       };
+    }
+    if (
+      roomObj.clientSecretHashes &&
+      typeof roomObj.clientSecretHashes === "object"
+    ) {
+      this.clientSecretHashes = {};
+      for (const [id, hash] of Object.entries(roomObj.clientSecretHashes)) {
+        if (isValidUUID(id) && typeof hash === "string") {
+          this.clientSecretHashes[id] = hash;
+        }
+      }
     }
   };
 
@@ -1621,4 +1677,15 @@ function isValidUUID(id: string) {
   return /^[0-9A-F]{8}-[0-9A-F]{4}-[4][0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i.test(
     id,
   );
+}
+
+function hashClientSecret(secret: string) {
+  return crypto.createHash("sha256").update(secret).digest("hex");
+}
+
+function hashesEqual(a: string, b: string) {
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }

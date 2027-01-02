@@ -8,6 +8,7 @@ import {
   generateName,
   serverPath,
   getOrCreateClientId,
+  getOrCreateClientSecret,
 } from "../../utils";
 import { io, type Socket } from "socket.io-client";
 import { type PublicGameState } from "../../../server/gamestate";
@@ -68,7 +69,7 @@ if (query) {
 export class Jeopardy extends React.Component<{
   participants: User[];
   chat: ChatMessage[];
-  updateName: (name: string) => void;
+  updateName: (name: string, targetSocket?: Socket) => void;
   setSocket: (socket: Socket | undefined) => void;
   setParticipants: (users: User[]) => void;
   setScrollTimestamp: (ts: number) => void;
@@ -90,8 +91,10 @@ export class Jeopardy extends React.Component<{
     showSettingsModal: false,
     settings: loadSavedSettings(),
     overlayMsg: "",
+    overlayCanReconnect: false,
   };
   buzzLock = 0;
+  wasReplaced = false;
   socket: Socket | undefined = undefined;
 
   async componentDidMount() {
@@ -106,23 +109,60 @@ export class Jeopardy extends React.Component<{
     });
     const socket = io(serverPath + roomId, {
       transports: ["websocket"],
-      query: {
+      auth: {
         clientId: getOrCreateClientId(),
+        clientSecret: getOrCreateClientSecret(),
       },
     });
     this.socket = socket;
     this.props.setSocket(socket);
     socket.on("connect", async () => {
+      this.wasReplaced = false;
+      this.setState({ overlayMsg: "", overlayCanReconnect: false });
       // Load username from localstorage
-      let userName = window.localStorage.getItem("watchparty-username");
-      this.props.updateName(userName || (await generateName()));
+      let userName: string | null = null;
+      try {
+        userName = window.localStorage.getItem("watchparty-username");
+      } catch {
+        // Ignore storage read failures
+      }
+      this.props.updateName(userName || (await generateName()), socket);
+    });
+    socket.on("JPD:replaced", () => {
+      this.wasReplaced = true;
+      this.setState({
+        overlayMsg: "You opened this room in another tab.",
+        overlayCanReconnect: true,
+      });
+    });
+    socket.on("disconnect", (reason: string) => {
+      if (this.wasReplaced || reason === "io client disconnect") {
+        return;
+      }
+      if (reason === "io server disconnect") {
+        this.setState({
+          overlayMsg: "Disconnected from server.",
+          overlayCanReconnect: true,
+        });
+      } else {
+        this.setState({
+          overlayMsg: "Connection lost. Reconnecting...",
+          overlayCanReconnect: false,
+        });
+      }
     });
     socket.on("connect_error", (err: any) => {
       console.error(err);
       if (err.message === "Invalid namespace") {
-        this.setState({ overlayMsg: "Couldn't load this room." });
+        this.setState({
+          overlayMsg: "Couldn't load this room.",
+          overlayCanReconnect: false,
+        });
       } else {
-        this.setState({ overlayMsg: err.message });
+        this.setState({
+          overlayMsg: err.message,
+          overlayCanReconnect: false,
+        });
       }
     });
     socket.on("REC:chat", (data: ChatMessage) => {
@@ -666,7 +706,23 @@ export class Jeopardy extends React.Component<{
             game={game}
           />
         )}
-        {this.state.overlayMsg && <ErrorModal error={this.state.overlayMsg} />}
+        {this.state.overlayMsg && (
+          <ErrorModal
+            error={this.state.overlayMsg}
+            onReconnect={
+              this.state.overlayCanReconnect
+                ? () => {
+                    this.wasReplaced = false;
+                    this.setState({
+                      overlayMsg: "Reconnecting...",
+                      overlayCanReconnect: false,
+                    });
+                    this.socket?.connect();
+                  }
+                : undefined
+            }
+          />
+        )}
         <div className="controls">
           <NewGameMenu
             localEpNum={this.state.localEpNum}
@@ -2112,7 +2168,13 @@ const SettingsModal = ({
   );
 };
 
-export const ErrorModal = ({ error }: { error: string }) => {
+export const ErrorModal = ({
+  error,
+  onReconnect,
+}: {
+  error: string;
+  onReconnect?: () => void;
+}) => {
   return (
     <Modal opened onClose={() => {}} title={error} centered>
       <div
@@ -2127,11 +2189,15 @@ export const ErrorModal = ({ error }: { error: string }) => {
           type="button"
           className="ui-btn ui-btn-xl"
           onClick={() => {
-            window.location.reload();
+            if (onReconnect) {
+              onReconnect();
+            } else {
+              window.location.reload();
+            }
           }}
         >
           <IconRefresh />
-          Try again
+          {onReconnect ? "Reconnect here" : "Try again"}
         </button>
         <button
           type="button"
