@@ -139,6 +139,16 @@ export class Room {
         return;
       }
       socket.clientId = clientId;
+      // Allow a reconnecting (or newly joined) active player to wager if Final Jeopardy
+      // is still in the wagering phase and they haven't submitted a wager yet
+      if (
+        this.jpd.public.round === "final" &&
+        this.jpd.public.waitingForWager &&
+        !this.isSpectator(clientId) &&
+        !(clientId in this.jpd.wagers)
+      ) {
+        this.jpd.public.waitingForWager[clientId] = true;
+      }
       socket.emit("JPD:state", this.preparePublicState());
       this.sendRoster();
       socket.emit("chatinit", this.chat);
@@ -911,11 +921,11 @@ export class Room {
     } else if (this.jpd.public.round === "triple") {
       this.jpd.public.round = "final";
       if (this.jpd.final?.length) {
-        const now = Date.now();
         this.jpd.public.waitingForWager = {};
         // There's no picker for final. In host mode we set one above
         this.jpd.public.picker = undefined;
-        // Ask all players for wager (including disconnected since they might come back)
+        // Include all active players so disconnected players can still wager if they reconnect before reveal,
+        // while early advancement only requires connected active players
         this.getActivePlayers().forEach((p) => {
           this.jpd.public.waitingForWager![p.id] = true;
         });
@@ -925,16 +935,6 @@ export class Room {
         }
         // autopick the question
         this.jpd.public.currentQ = "1_1";
-        // autobuzz the players in ascending score order
-        let playerIds = this.getActivePlayers().map((p) => p.id);
-        playerIds.sort(
-          (a, b) =>
-            Number(this.jpd.public.scores[a] || 0) -
-            Number(this.jpd.public.scores[b] || 0),
-        );
-        playerIds.forEach((pid) => {
-          this.jpd.public.buzzes[pid] = now;
-        });
         // Play the category sound
         this.io.of(this.roomId).emit("JPD:playRightanswer");
       }
@@ -1342,6 +1342,16 @@ export class Room {
     return correct != null;
   };
 
+  hasConnectedWaitingForWager = () => {
+    const waiting = this.jpd.public.waitingForWager;
+    if (!waiting) {
+      return false;
+    }
+    return this.getActivePlayers().some(
+      (p) => p.connected && Boolean(waiting[p.id]),
+    );
+  };
+
   submitWager = (id: string, wager: number) => {
     if (!this.jpd.public.waitingForWager?.[id]) {
       return;
@@ -1379,8 +1389,8 @@ export class Room {
       if (this.jpd.public.waitingForWager) {
         delete this.jpd.public.waitingForWager[id];
       }
-      if (Object.keys(this.jpd.public.waitingForWager ?? {}).length === 0) {
-        // if final, reveal clue if all players made wager
+      if (!this.hasConnectedWaitingForWager()) {
+        // if final, reveal clue once all connected active players have made a wager
         this.revealQuestion();
       } else {
         this.sendStateBatched();
@@ -1392,11 +1402,27 @@ export class Room {
     clearTimeout(this.wagerTimeout);
     this.jpd.public.wagerEndTS = endTS ?? Date.now() + durationMs;
     this.wagerTimeout = setTimeout(() => {
-      if (Object.keys(this.jpd.public.waitingForWager ?? {}).length === 0) {
+      const waitingIds = Object.keys(this.jpd.public.waitingForWager ?? {});
+      if (this.jpd.public.round === "final") {
+        // Only auto-submit default/draft wagers for connected active players
+        const connectedActiveIds = new Set(
+          this.getActivePlayers()
+            .filter((p) => p.connected)
+            .map((p) => p.id),
+        );
+        waitingIds
+          .filter((id) => connectedActiveIds.has(id))
+          .forEach((id) => {
+            this.submitWager(id, this.jpd.draftWagers?.[id] ?? 0);
+          });
+        if (this.jpd.public.waitingForWager) {
+          this.revealQuestion();
+        }
+      } else if (waitingIds.length === 0) {
         // if no active players, need to move on anyway
         this.revealQuestion();
       } else {
-        Object.keys(this.jpd.public.waitingForWager ?? {}).forEach((id) => {
+        waitingIds.forEach((id) => {
           this.submitWager(id, this.jpd.draftWagers?.[id] ?? 0);
         });
       }
@@ -1405,6 +1431,21 @@ export class Room {
 
   revealQuestion = () => {
     this.jpd.public.waitingForWager = undefined;
+    if (this.jpd.public.round === "final") {
+      // Autobuzz only active players who are connected or submitted a wager, in ascending score order
+      const now = Date.now();
+      const playerIds = this.getActivePlayers()
+        .filter((p) => p.connected || p.id in this.jpd.wagers)
+        .map((p) => p.id);
+      playerIds.sort(
+        (a, b) =>
+          Number(this.jpd.public.scores[a] || 0) -
+          Number(this.jpd.public.scores[b] || 0),
+      );
+      playerIds.forEach((pid) => {
+        this.jpd.public.buzzes[pid] = now;
+      });
+    }
     if (Object.hasOwn(this.jpd.public.board, this.jpd.public.currentQ)) {
       this.jpd.public.board[this.jpd.public.currentQ].question =
         this.jpd.board[this.jpd.public.currentQ]?.q;
