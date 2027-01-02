@@ -12,7 +12,6 @@ import { getJData } from "./jData.ts";
 declare module "socket.io" {
   interface Socket {
     clientId: string;
-    clientSecretHash?: string;
   }
 }
 
@@ -30,7 +29,6 @@ export class Room {
     enableAIJudge: false,
     enableAIVoices: false,
   };
-  private clientSecretHashes: Record<string, string> = {};
 
   // Unserialized state
   private io: Server;
@@ -92,62 +90,28 @@ export class Room {
     );
 
     io.of(roomId).use((socket, next) => {
-      // We use the clientId for game state so players keep their identity across reconnects
-      // Validate only in middleware; room state is mutated in the connection handler so aborted handshakes can't leave ghost entries
-      const clientId =
-        socket.handshake.auth?.clientId ?? socket.handshake.query?.clientId;
-      if (typeof clientId !== "string") {
-        next(new Error("invalid clientId type"));
-        return;
-      }
-      if (!isValidUUID(clientId)) {
-        // Prevent prototype pollution since clientId is user input by validating UUID
-        next(new Error("invalid clientId format"));
-        return;
-      }
-
+      // Derive the public clientId as sha256(clientSecret) so players keep their identity
+      // across reconnects without exposing a spoofable credential.
+      // Validate only in middleware; room state is mutated in the connection handler so aborted handshakes can't leave ghost entries.
       const clientSecret = socket.handshake.auth?.clientSecret;
-      const existingHash = Object.hasOwn(this.clientSecretHashes, clientId)
-        ? this.clientSecretHashes[clientId]
-        : undefined;
-      if (clientSecret !== undefined) {
-        if (typeof clientSecret !== "string" || !isValidUUID(clientSecret)) {
-          next(new Error("invalid clientSecret format"));
-          return;
-        }
-        const secretHash = hashClientSecret(clientSecret);
-        if (existingHash && !hashesEqual(existingHash, secretHash)) {
-          next(new Error("clientId authentication failed"));
-          return;
-        }
-        socket.clientSecretHash = secretHash;
-      } else if (existingHash) {
-        next(new Error("clientId authentication failed"));
+      if (typeof clientSecret !== "string") {
+        next(new Error("invalid clientSecret type"));
+        return;
+      }
+      if (!isValidUUID(clientSecret)) {
+        next(new Error("invalid clientSecret format"));
         return;
       }
 
-      socket.clientId = clientId;
+      socket.clientId = hashClientSecret(clientSecret);
       next();
     });
 
     io.of(roomId).on("connection", (socket: Socket) => {
-      const { clientId, clientSecretHash } = socket;
+      const { clientId } = socket;
       if (!clientId) {
         socket.disconnect();
         return;
-      }
-
-      // Bind or re-verify the clientSecret hash once connected
-      const existingHash = Object.hasOwn(this.clientSecretHashes, clientId)
-        ? this.clientSecretHashes[clientId]
-        : undefined;
-      if (existingHash) {
-        if (!clientSecretHash || !hashesEqual(existingHash, clientSecretHash)) {
-          socket.disconnect();
-          return;
-        }
-      } else if (clientSecretHash) {
-        this.clientSecretHashes[clientId] = clientSecretHash;
       }
 
       // Record the new socket before disconnecting the previous one so onDisconnect
@@ -192,6 +156,7 @@ export class Room {
         this.jpd.public.waitingForWager[clientId] = true;
       }
 
+      socket.emit("JPD:clientId", clientId);
       socket.emit("JPD:state", this.preparePublicState());
       this.sendRoster();
       socket.emit("chatinit", this.chat);
@@ -604,7 +569,6 @@ export class Room {
       creationTime: this.creationTime,
       jpd: this.jpd,
       settings: this.settings,
-      clientSecretHashes: this.clientSecretHashes,
     });
   };
 
@@ -652,17 +616,6 @@ export class Room {
         ...roomObj.settings,
         enableAIVoices: Boolean(roomObj.settings.enableAIVoices),
       };
-    }
-    if (
-      roomObj.clientSecretHashes &&
-      typeof roomObj.clientSecretHashes === "object"
-    ) {
-      this.clientSecretHashes = {};
-      for (const [id, hash] of Object.entries(roomObj.clientSecretHashes)) {
-        if (isValidUUID(id) && typeof hash === "string") {
-          this.clientSecretHashes[id] = hash;
-        }
-      }
     }
   };
 
@@ -1681,11 +1634,4 @@ function isValidUUID(id: string) {
 
 function hashClientSecret(secret: string) {
   return crypto.createHash("sha256").update(secret).digest("hex");
-}
-
-function hashesEqual(a: string, b: string) {
-  if (a.length !== b.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
