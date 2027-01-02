@@ -27,21 +27,166 @@ app.get("/metadata", async (c) => {
   return c.json(getJDataStats());
 });
 
+function getRoomPhase(room: Room, now: number): string {
+  const pub = room.jpd.public;
+  if (pub.round === "start") {
+    return "idle";
+  }
+  if (pub.round === "end") {
+    return "ended";
+  }
+  if (pub.waitingForWager && Object.keys(pub.waitingForWager).length > 0) {
+    return "wagering";
+  }
+  if (
+    pub.canNextQ ||
+    pub.judgeArr.length > 0 ||
+    pub.currentAnswer !== undefined
+  ) {
+    return "judging";
+  }
+  if (pub.currentQ) {
+    if (pub.playClueEndTS > now) {
+      return "reading";
+    }
+    if (pub.canBuzz) {
+      return "buzzing";
+    }
+    return "answering";
+  }
+  return "selecting";
+}
+
+app.get("/debug", async (c) => {
+  if (c.req.query("key") && c.req.query("key") === config.STATS_KEY) {
+    if (fs.existsSync("./build/index.html")) {
+      return c.html(fs.readFileSync("./build/index.html", "utf-8"));
+    }
+    c.status(404);
+    return c.text("UI build not found. Run `npm run build` first.");
+  } else {
+    c.status(403);
+    return c.json({ error: "Access Denied" });
+  }
+});
+
 app.get("/stats", async (c) => {
   if (c.req.query("key") && c.req.query("key") === config.STATS_KEY) {
-    const roomData: any[] = [];
+    const now = Date.now();
+    const roomData: Array<{
+      creationTime: Date;
+      lastUpdateTime: Date;
+      roomId: string;
+      rosterLength: number;
+      playerCount: number;
+      spectatorCount: number;
+      round: RoundName;
+      phase: string;
+      epNum?: string;
+      airDate?: string;
+      info?: string;
+      cluesRemaining: number;
+      cluesTotal: number;
+      questionsAsked: number;
+      currentClue?: {
+        id: string;
+        category: string;
+        value: number;
+        question?: string;
+        dailyDouble: boolean;
+      };
+      players: Array<{
+        id: string;
+        name: string;
+        score: number;
+        connected: boolean;
+        spectator: boolean;
+        isHost: boolean;
+      }>;
+      settings: {
+        enableAIJudge: boolean;
+        enableAIVoices: boolean;
+        allowMultipleCorrect: boolean;
+        hasHost: boolean;
+      };
+      isPermaRoom: boolean;
+    }> = [];
     let currentUsers = 0;
     rooms.forEach((room) => {
+      const connected = room.roster.filter((p) => p.connected);
+      const playerCount = connected.filter((p) => !p.spectator).length;
+      const spectatorCount = connected.filter((p) => p.spectator).length;
+      const round = room.jpd.public.round;
+      const roundQuestions =
+        round === "jeopardy" ||
+        round === "double" ||
+        round === "triple" ||
+        round === "final"
+          ? room.jpd[round]
+          : undefined;
+      const cluesTotal = roundQuestions?.length ?? 0;
+      const cluesRemaining = Object.keys(room.jpd.public.board).length;
+      const currentQId = room.jpd.public.currentQ;
+      const currentQObj = currentQId
+        ? room.jpd.public.board[currentQId]
+        : undefined;
+      const currentClue = currentQObj
+        ? {
+            id: currentQId,
+            category: currentQObj.category,
+            value: room.jpd.public.currentValue || currentQObj.value,
+            question: currentQObj.question,
+            dailyDouble: room.jpd.public.currentDailyDouble,
+          }
+        : undefined;
+      const players = room.roster
+        .map((p) => ({
+          id: p.id,
+          name: p.name || p.id.slice(0, 8),
+          score: room.jpd.public.scores[p.id] ?? 0,
+          connected: p.connected,
+          spectator: p.spectator,
+          isHost: room.settings.host === p.id,
+        }))
+        .sort((a, b) => {
+          if (a.spectator !== b.spectator) return a.spectator ? 1 : -1;
+          if (b.score !== a.score) return b.score - a.score;
+          return a.connected === b.connected ? 0 : a.connected ? -1 : 1;
+        });
+
       const obj = {
         creationTime: room.creationTime,
+        lastUpdateTime: room.lastUpdateTime,
         roomId: room.roomId,
-        rosterLength: room.roster.filter((p) => p.connected).length,
+        rosterLength: connected.length,
+        playerCount,
+        spectatorCount,
+        round,
+        phase: getRoomPhase(room, now),
+        epNum: room.jpd.public.epNum,
+        airDate: room.jpd.public.airDate,
+        info: room.jpd.public.info,
+        cluesRemaining,
+        cluesTotal,
+        questionsAsked: room.jpd.stats?.questions ?? 0,
+        currentClue,
+        players,
+        settings: {
+          enableAIJudge: Boolean(room.settings.enableAIJudge),
+          enableAIVoices: Boolean(room.settings.enableAIVoices),
+          allowMultipleCorrect: Boolean(room.settings.allowMultipleCorrect),
+          hasHost: Boolean(room.settings.host),
+        },
+        isPermaRoom: config.permaRooms.includes(room.roomId),
       };
       currentUsers += obj.rosterLength;
       roomData.push(obj);
     });
     // Sort newest first
-    roomData.sort((a, b) => b.creationTime - a.creationTime);
+    roomData.sort(
+      (a, b) =>
+        new Date(b.creationTime).getTime() - new Date(a.creationTime).getTime(),
+    );
     const cpuUsage = os.loadavg();
     const redisUsage = (await redis?.info())
       ?.split("\n")

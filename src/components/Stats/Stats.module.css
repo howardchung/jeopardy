@@ -1,0 +1,543 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(
+      ellipse 70% 45% at 50% 0%,
+      rgba(29, 95, 214, 0.2),
+      transparent 70%
+    ),
+    var(--ui-bg);
+}
+
+.container {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.headerTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.liveDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--ui-green);
+  box-shadow: 0 0 8px rgba(22, 163, 74, 0.8);
+  display: inline-block;
+}
+
+.liveDotPaused {
+  background-color: var(--ui-text-dim);
+  box-shadow: none;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: var(--ui-text-dim);
+}
+
+.headerControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.kpiCard {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kpiLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ui-text-dim);
+}
+
+.kpiValue {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ui-gold);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiSub {
+  font-size: 12px;
+  color: var(--ui-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-gold);
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tabs {
+  display: inline-flex;
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  padding: 3px;
+  gap: 3px;
+}
+
+.tab {
+  border: none;
+  background: transparent;
+  color: var(--ui-text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tab:hover {
+  color: #ffffff;
+}
+
+.tabActive {
+  background-color: var(--ui-blue);
+  color: #ffffff;
+}
+
+.tabCount {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: rgba(0, 0, 0, 0.28);
+  font-variant-numeric: tabular-nums;
+}
+
+.searchInput {
+  min-width: 200px;
+  max-width: 280px;
+}
+
+.gamesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 14px;
+}
+
+@media only screen and (max-width: 480px) {
+  .gamesGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gameCard {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.gameCardActive {
+  border-color: rgba(245, 196, 81, 0.35);
+}
+
+.gameCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.roomTitleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roomLink {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roomLink:hover {
+  color: var(--ui-gold);
+  text-decoration: underline;
+}
+
+.episodeMeta {
+  font-size: 12px;
+  color: var(--ui-text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.badgeRoundJeopardy {
+  background-color: var(--ui-jeopardy-blue);
+}
+
+.badgeRoundDouble {
+  background-color: #1d4ed8;
+}
+
+.badgeRoundTriple {
+  background-color: var(--ui-purple);
+}
+
+.badgeRoundFinal {
+  background-color: #b45309;
+}
+
+.badgeRoundEnd {
+  background-color: var(--ui-green);
+}
+
+.badgeRoundIdle {
+  background-color: var(--ui-gray);
+}
+
+.badgePhase {
+  background-color: var(--ui-surface-raised);
+  color: var(--ui-gold);
+  border-color: rgba(245, 196, 81, 0.35);
+}
+
+.badgePerma {
+  background-color: rgba(147, 51, 234, 0.25);
+  border-color: rgba(147, 51, 234, 0.5);
+}
+
+.progressRow {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.progressMeta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ui-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.clueBox {
+  background-color: rgba(6, 24, 158, 0.35);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: var(--ui-radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.clueHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ui-gold);
+}
+
+.clueText {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ffffff;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dailyDoubleTag {
+  background-color: var(--ui-orange);
+  color: #ffffff;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.playersSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.playersLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-text-dim);
+}
+
+.playersList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.playerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background-color: var(--ui-surface-raised);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.playerRowDisconnected {
+  opacity: 0.55;
+}
+
+.playerIdentity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.statusOnline {
+  background-color: var(--ui-green);
+}
+
+.statusOffline {
+  background-color: var(--ui-text-dim);
+}
+
+.playerName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-text);
+}
+
+.hostIcon {
+  color: var(--ui-gold);
+  flex-shrink: 0;
+}
+
+.spectatorTag {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--ui-text-dim);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 4px;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+
+.playerScore {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-gold);
+  flex-shrink: 0;
+}
+
+.playerScoreNegative {
+  color: #f87171;
+}
+
+.gameCardFooter {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ui-text-dim);
+}
+
+.featurePills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.featurePill {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-text-dim);
+}
+
+.emptyState {
+  background-color: var(--ui-surface);
+  border: 1px dashed var(--ui-border-strong);
+  border-radius: var(--ui-radius-lg);
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--ui-text-dim);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.panel {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  overflow: hidden;
+}
+
+.panelHeader {
+  padding: 12px 14px;
+  background-color: var(--ui-surface-raised);
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-gold);
+}
+
+.statValueCell {
+  text-align: right !important;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recordLink {
+  color: #60a5fa;
+  text-decoration: none;
+}
+
+.recordLink:hover {
+  color: var(--ui-gold);
+  text-decoration: underline;
+}
+
+.errorBox {
+  background-color: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  border-radius: var(--ui-radius-lg);
+  padding: 16px 20px;
+  color: #fecaca;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.muted {
+  color: var(--ui-text-dim);
+  font-size: 12px;
+}
