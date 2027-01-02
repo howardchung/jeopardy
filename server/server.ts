@@ -93,6 +93,7 @@ app.get("/stats", async (c) => {
         category: string;
         value: number;
         question?: string;
+        answer?: string;
         dailyDouble: boolean;
       };
       players: Array<{
@@ -102,6 +103,11 @@ app.get("/stats", async (c) => {
         connected: boolean;
         spectator: boolean;
         isHost: boolean;
+        submitted: boolean;
+        answer?: string;
+        judge?: boolean | null;
+        wager?: number;
+        buzzed: boolean;
       }>;
       settings: {
         enableAIJudge: boolean;
@@ -136,18 +142,40 @@ app.get("/stats", async (c) => {
             category: currentQObj.category,
             value: room.jpd.public.currentValue || currentQObj.value,
             question: currentQObj.question,
+            answer:
+              room.jpd.public.currentAnswer ?? room.jpd.board[currentQId]?.a,
             dailyDouble: room.jpd.public.currentDailyDouble,
           }
         : undefined;
       const players = room.roster
-        .map((p) => ({
-          id: p.id,
-          name: p.name || p.id.slice(0, 8),
-          score: room.jpd.public.scores[p.id] ?? 0,
-          connected: p.connected,
-          spectator: p.spectator,
-          isHost: room.settings.host === p.id,
-        }))
+        .map((p) => {
+          const answer = Object.hasOwn(room.jpd.public.answers, p.id)
+            ? room.jpd.public.answers[p.id]
+            : Object.hasOwn(room.jpd.answers, p.id)
+              ? room.jpd.answers[p.id]
+              : undefined;
+          const judge = Object.hasOwn(room.jpd.public.judges, p.id)
+            ? room.jpd.public.judges[p.id]
+            : undefined;
+          const wager = Object.hasOwn(room.jpd.public.wagers, p.id)
+            ? room.jpd.public.wagers[p.id]
+            : Object.hasOwn(room.jpd.wagers, p.id)
+              ? room.jpd.wagers[p.id]
+              : undefined;
+          return {
+            id: p.id,
+            name: p.name || p.id.slice(0, 8),
+            score: room.jpd.public.scores[p.id] ?? 0,
+            connected: p.connected,
+            spectator: p.spectator,
+            isHost: room.settings.host === p.id,
+            submitted: Boolean(room.jpd.public.submitted[p.id]),
+            answer,
+            judge,
+            wager,
+            buzzed: Boolean(room.jpd.public.buzzes[p.id]),
+          };
+        })
         .sort((a, b) => {
           if (a.spectator !== b.spectator) return a.spectator ? 1 : -1;
           if (b.score !== a.score) return b.score - a.score;

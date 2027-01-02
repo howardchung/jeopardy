@@ -11,6 +11,11 @@ interface PlayerSummary {
   connected: boolean;
   spectator: boolean;
   isHost: boolean;
+  submitted?: boolean;
+  answer?: string;
+  judge?: boolean | null;
+  wager?: number;
+  buzzed?: boolean;
 }
 
 interface CurrentClueSummary {
@@ -18,6 +23,7 @@ interface CurrentClueSummary {
   category: string;
   value: number;
   question?: string;
+  answer?: string;
   dailyDouble: boolean;
 }
 
@@ -571,6 +577,11 @@ export const StatsPage = ({ statsKey }: { statsKey: string }) => {
                                 {room.currentClue.question}
                               </div>
                             )}
+                            {room.currentClue.answer && (
+                              <div className={styles.clueAnswer}>
+                                Answer: {room.currentClue.answer}
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -586,57 +597,106 @@ export const StatsPage = ({ statsKey }: { statsKey: string }) => {
                             <div className={styles.muted}>No players</div>
                           ) : (
                             <div className={styles.playersList}>
-                              {players.map((p) => (
-                                <div
-                                  key={p.id}
-                                  className={`${styles.playerRow} ${
-                                    !p.connected
-                                      ? styles.playerRowDisconnected
-                                      : ""
-                                  }`}
-                                >
-                                  <div className={styles.playerIdentity}>
-                                    <span
-                                      className={`${styles.statusDot} ${
-                                        p.connected
-                                          ? styles.statusOnline
-                                          : styles.statusOffline
-                                      }`}
-                                      title={
-                                        p.connected
-                                          ? "Connected"
-                                          : "Disconnected"
-                                      }
-                                    />
-                                    <span className={styles.playerName}>
-                                      {p.name}
-                                    </span>
-                                    {p.isHost && (
-                                      <IconStarFilled
-                                        size={13}
-                                        className={styles.hostIcon}
-                                        title="Host"
-                                      />
-                                    )}
-                                    {p.spectator && (
-                                      <span className={styles.spectatorTag}>
-                                        Spec
-                                      </span>
+                              {players.map((p) => {
+                                const hasAnswerInfo =
+                                  p.answer !== undefined ||
+                                  p.submitted ||
+                                  p.wager !== undefined;
+                                return (
+                                  <div
+                                    key={p.id}
+                                    className={`${styles.playerRow} ${
+                                      !p.connected
+                                        ? styles.playerRowDisconnected
+                                        : ""
+                                    }`}
+                                  >
+                                    <div className={styles.playerMainLine}>
+                                      <div className={styles.playerIdentity}>
+                                        <span
+                                          className={`${styles.statusDot} ${
+                                            p.connected
+                                              ? styles.statusOnline
+                                              : styles.statusOffline
+                                          }`}
+                                          title={
+                                            p.connected
+                                              ? "Connected"
+                                              : "Disconnected"
+                                          }
+                                        />
+                                        <span className={styles.playerName}>
+                                          {p.name}
+                                        </span>
+                                        {p.isHost && (
+                                          <IconStarFilled
+                                            size={13}
+                                            className={styles.hostIcon}
+                                            title="Host"
+                                          />
+                                        )}
+                                        {p.spectator && (
+                                          <span className={styles.spectatorTag}>
+                                            Spec
+                                          </span>
+                                        )}
+                                      </div>
+                                      {!p.spectator && (
+                                        <span
+                                          className={`${styles.playerScore} ${
+                                            p.score < 0
+                                              ? styles.playerScoreNegative
+                                              : ""
+                                          }`}
+                                        >
+                                          {formatScore(p.score)}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {hasAnswerInfo && (
+                                      <div className={styles.playerAnswerLine}>
+                                        <span
+                                          className={styles.playerAnswerText}
+                                        >
+                                          {p.answer
+                                            ? `"${p.answer}"`
+                                            : "(no answer)"}
+                                        </span>
+                                        <span
+                                          className={styles.playerAnswerMeta}
+                                        >
+                                          {p.wager !== undefined && (
+                                            <span className={styles.wagerTag}>
+                                              Wager ${p.wager.toLocaleString()}
+                                            </span>
+                                          )}
+                                          {p.judge === true && (
+                                            <span
+                                              className={`${styles.judgeTag} ${styles.judgeCorrect}`}
+                                            >
+                                              Correct
+                                            </span>
+                                          )}
+                                          {p.judge === false && (
+                                            <span
+                                              className={`${styles.judgeTag} ${styles.judgeIncorrect}`}
+                                            >
+                                              Wrong
+                                            </span>
+                                          )}
+                                          {p.judge === null && (
+                                            <span
+                                              className={`${styles.judgeTag} ${styles.judgeSkipped}`}
+                                            >
+                                              Skipped
+                                            </span>
+                                          )}
+                                        </span>
+                                      </div>
                                     )}
                                   </div>
-                                  {!p.spectator && (
-                                    <span
-                                      className={`${styles.playerScore} ${
-                                        p.score < 0
-                                          ? styles.playerScoreNegative
-                                          : ""
-                                      }`}
-                                    >
-                                      {formatScore(p.score)}
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
                         </div>

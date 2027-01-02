@@ -344,6 +344,13 @@
   overflow: hidden;
 }
 
+.clueAnswer {
+  font-size: 12px;
+  color: var(--ui-gold);
+  border-top: 1px solid rgba(59, 130, 246, 0.3);
+  padding-top: 5px;
+}
+
 .dailyDoubleTag {
   background-color: var(--ui-orange);
   color: #ffffff;
@@ -374,13 +381,80 @@
 
 .playerRow {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
   background-color: var(--ui-surface-raised);
   border-radius: 6px;
   font-size: 13px;
+}
+
+.playerMainLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.playerAnswerLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 13px;
+  font-size: 12px;
+}
+
+.playerAnswerText {
+  color: #cbd5e1;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.playerAnswerMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wagerTag {
+  font-size: 10px;
+  color: var(--ui-gold);
+  background-color: rgba(245, 196, 81, 0.12);
+  border: 1px solid rgba(245, 196, 81, 0.3);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.judgeTag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.judgeCorrect {
+  background-color: rgba(22, 163, 74, 0.25);
+  color: #86efac;
+  border: 1px solid rgba(22, 163, 74, 0.5);
+}
+
+.judgeIncorrect {
+  background-color: rgba(220, 38, 38, 0.25);
+  color: #fca5a5;
+  border: 1px solid rgba(220, 38, 38, 0.5);
+}
+
+.judgeSkipped {
+  background-color: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
 }
 
 .playerRowDisconnected {
